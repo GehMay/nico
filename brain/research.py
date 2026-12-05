@@ -10,9 +10,9 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from cloud_llm import ask_cloud_fallback
-from config import RESEARCH_FOLDER, RESEARCH_MAX_RESULTS, TAVILY_API_KEY
-from web_search import search_web
+from brain.cloud_llm import ask_cloud_fallback
+from core.config import RESEARCH_FOLDER, RESEARCH_MAX_RESULTS, TAVILY_API_KEY
+from brain.web_search import search_web
 
 # Diferente da conversa normal (respostas curtas, faladas), um relatório de
 # pesquisa é pra ser lido depois - por isso usa seu próprio prompt de

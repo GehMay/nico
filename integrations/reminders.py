@@ -4,8 +4,8 @@ import time
 
 from dateparser.search import search_dates
 
-from config import REMINDER_DEFAULT_HOUR, REMINDER_TIMEZONE
-from database import (
+from core.config import REMINDER_DEFAULT_HOUR, REMINDER_TIMEZONE
+from core.database import (
     fetch_due_reminders,
     fetch_pending_reminders,
     fetch_reminders_between,
@@ -13,8 +13,8 @@ from database import (
     reschedule_reminder,
     save_reminder,
 )
-from text_utils import normalize_text
-from tts import speak
+from core.text_utils import normalize_text
+from audio.tts import speak
 
 _SEARCH_SETTINGS = {
     "TIMEZONE": REMINDER_TIMEZONE,

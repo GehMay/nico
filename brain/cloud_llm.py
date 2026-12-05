@@ -1,7 +1,7 @@
 import base64
 import requests
 
-from config import (
+from core.config import (
     CLOUD_TIMEOUT,
     GEMINI_API_KEY,
     GEMINI_MODEL,
@@ -10,7 +10,7 @@ from config import (
     KIMI_API_KEY,
     KIMI_MODEL,
 )
-from personality import NICO_PERSONALITY_PROMPT
+from core.personality import NICO_PERSONALITY_PROMPT
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"

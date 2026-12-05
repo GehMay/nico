@@ -1,9 +1,9 @@
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-from config import AMBIGUITY_MARGIN, MATCH_THRESHOLD, MAX_CLARIFICATION_CANDIDATES
-from database import fetch_all_conversations
-from text_utils import tokenize
+from core.config import AMBIGUITY_MARGIN, MATCH_THRESHOLD, MAX_CLARIFICATION_CANDIDATES
+from core.database import fetch_all_conversations
+from core.text_utils import tokenize
 
 SAME_ANSWER_THRESHOLD = 0.5  # respostas com >= 50% das palavras em comum = mesmo conteúdo
 

@@ -98,7 +98,7 @@ def _hide_from_taskbar(hwnd):
 
 
 # Partes do robô por pose, em pixels da janela (robô centrado em x=60,
-# mesmas medidas de web/pet.html). "ellipse"/"round"/"rect" -> tipo de região;
+# mesmas medidas de ui/web/pet.html). "ellipse"/"round"/"rect" -> tipo de região;
 # "round" aceita um 6º valor com o arredondamento (padrão 36).
 # shortcut: pixels fixos a 100% de escala do Windows; com 125%/150% o recorte
 # precisa ser multiplicado pela escala.
@@ -218,7 +218,7 @@ def _pet_loop():
     acima da barra de tarefas. Microfone pausado -> dorme; depois da wake
     word -> para e escuta; dá pra arrastar com o mouse (cai ao soltar);
     clique duplo -> pula de alegria. Também mostra o balão de fala."""
-    import state  # import local: state não depende da janela
+    from core import state  # import local: state não depende da janela
 
     user = ctypes.windll.user32
     hwnd = _hwnd(_pet_window)

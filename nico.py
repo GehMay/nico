@@ -8,17 +8,17 @@ for _stream in (sys.stdout, sys.stderr):
     if _stream is not None and hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-import state
-from config import REMINDER_CHECK_INTERVAL_SECONDS, SECURITY_CHECK_INTERVAL_SECONDS
-from database import backup_loop, create_table
-from desktop_app import open_desktop_window
-from reminders import reminder_loop
-from security_monitor import security_monitor_loop
-import documents
-import speech_to_text
-from voice import voice_loop
-import wake_word
-from web_server import run_web_server
+from core import state
+from core.config import REMINDER_CHECK_INTERVAL_SECONDS, SECURITY_CHECK_INTERVAL_SECONDS
+from core.database import backup_loop, create_table
+from ui.desktop_app import open_desktop_window
+from integrations.reminders import reminder_loop
+from integrations.security_monitor import security_monitor_loop
+from brain import documents
+from audio import speech_to_text
+from audio.voice import voice_loop
+from audio import wake_word
+from ui.web_server import run_web_server
 
 WEB_PORT = 5000
 
@@ -62,7 +62,7 @@ def _show_security_alert(message):
         state.set_status(f"Proteção restaurada: {message}")
     else:
         state.set_status(f"Alerta de segurança: {message}")
-    # Sem abrir o HUD: o robozinho fica vermelho (web/pet.js) até clicar nele.
+    # Sem abrir o HUD: o robozinho fica vermelho (ui/web/pet.js) até clicar nele.
 
 
 def main():

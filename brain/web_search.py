@@ -1,6 +1,6 @@
 import requests
 
-from config import CLOUD_TIMEOUT, TAVILY_API_KEY
+from core.config import CLOUD_TIMEOUT, TAVILY_API_KEY
 
 TAVILY_URL = "https://api.tavily.com/search"
 

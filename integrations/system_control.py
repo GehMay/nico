@@ -10,8 +10,8 @@ from urllib.parse import quote
 import psutil
 from PIL import ImageGrab
 
-from config import APP_SHORTCUTS, SCREENSHOT_FOLDER, SITE_SHORTCUTS, WORK_MODES
-from text_utils import normalize_text
+from core.config import APP_SHORTCUTS, SCREENSHOT_FOLDER, SITE_SHORTCUTS, WORK_MODES
+from core.text_utils import normalize_text
 
 # Palavras de preenchimento que aparecem em pedidos falados ("abra o MEU
 # instagram") mas não fazem parte do nome do app/site em si.

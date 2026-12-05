@@ -5,9 +5,9 @@ from functools import lru_cache
 import docx
 from pypdf import PdfReader
 
-from config import DOCUMENT_FOLDERS, DOCUMENT_MATCH_THRESHOLD, DOCUMENT_SCAN_LIMIT
-from memory import keyword_score
-from text_utils import tokenize
+from core.config import DOCUMENT_FOLDERS, DOCUMENT_MATCH_THRESHOLD, DOCUMENT_SCAN_LIMIT
+from brain.memory import keyword_score
+from core.text_utils import tokenize
 
 
 def _list_recent_files():

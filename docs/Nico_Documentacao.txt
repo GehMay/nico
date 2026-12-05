@@ -1,8 +1,7 @@
 ===================================================================
 DOCUMENTAÇÃO DO PROJETO NICO
 Assistente de voz local em português (Brasil) para Windows
-Atualizado em: 2026-10-21 (repositório público e licença, exclusão de
-memórias na galáxia, botão de acesso à galáxia no HUD)
+Atualizado em: 2026-12-05 (código organizado em pastas por área)
 ===================================================================
 
 1. VISÃO GERAL
@@ -74,82 +73,120 @@ não estão disponíveis.
 O índice Codebase Memory do Nico é separado do índice Projeto4. O banco
 nico_memory.db guarda conversas, fatos e lembretes; não é o grafo do código.
 
-2. ESTRUTURA DE ARQUIVOS (módulos atuais)
-  config.py          -> todas as constantes/configurações do projeto
-                         (wake words, gatilhos de cada comando em
-                         português, chaves de API via .env, etc.).
-  text_utils.py       -> normalização de texto (sem acento), tokenização,
-                         detecção de comando incompleto, de pergunta de
-                         tempo real, e de pedido "educado" (strip_request_
-                         wrapper).
-  database.py         -> acesso ao SQLite: tabelas conversation, facts e
-                         reminders - conteúdo cifrado via crypto_utils.py
-                         antes de gravar, decifrado ao ler.
-  crypto_utils.py     -> criptografia em repouso (Fernet/AES) para dados
-                         pessoais; chave protegida pela DPAPI do Windows,
-                         guardada em %LOCALAPPDATA%\Nico\secret.key.
-  memory.py           -> busca de memória por palavras-chave (cache de
-                         respostas) via similaridade de Jaccard.
-  llm.py               -> integração com o Ollama local e hora atual.
-  cloud_llm.py         -> Groq (principal) + Gemini + Kimi (Moonshot AI,
-                         terceiro reforço) como nuvem, nessa ordem.
-  web_search.py        -> busca real na web via Tavily.
-  documents.py         -> lê documentos de pesquisa salvos localmente
-                         (.txt/.md/.docx/.pdf) de pastas do Google Drive.
-  facts.py             -> busca nos fatos que o usuário pediu para
-                         lembrar (tabela facts).
-  reminders.py         -> parsing de datas/horas em português
-                         (dateparser + regex próprio), lembretes, timers
-                         e a agenda de hoje.
-  system_control.py    -> abrir apps/sites, volume, captura de tela,
-                         bateria, busca no YouTube (via yt-dlp, abre o
-                         vídeo certo direto), "modo de trabalho", e
-                         documentação.
-  weather.py            -> clima real via Open-Meteo (sem chave de API).
-  research.py           -> "modo sério" ("pesquise sobre X"): busca na
-                         web + relatório PDF A4 inspirado na ABNT.
-  code_builder.py        -> gera projetos/sites de código via Kimi,
-                         sempre numa pasta isolada (projetos_gerados/),
-                         nunca executado automaticamente. Bloqueia
-                         caminhos de arquivo inseguros (".." etc.)
-                         sugeridos pelo modelo.
-  calculator.py         -> calculadora de voz segura (AST, sem eval()),
-                         com limite de tamanho de operando/expoente contra
-                         travamento por conta de potências gigantes.
-  security_monitor.py    -> consulta somente de leitura do Norton e do
-                         Firewall, monitorados a cada 5 minutos.
-  wake_word.py           -> detecção local de "Nico" via Vosk ou de duas
-                         palmas, sem conta ou chave.
-  speaker_id.py           -> reconhecimento de locutor opcional (x-vector
-                         do Vosk) - cadastra e reconhece a voz da usuária
-                         pra ignorar áudio de TV/vídeo captado junto.
-  speech_to_text.py       -> transcrição local via Whisper (faster-whisper),
-                         entende nomes em inglês misturados em frases em
-                         português; cai no Google se não disponível.
-  google_calendar.py     -> leitura (somente leitura) da agenda real do
-                         Google Calendar via link iCal privado.
-  commands.py            -> classify_command(), handle_command(),
-                         resolve_clarification() - o "roteador" central.
-  tts.py                 -> fala: voz neural (edge-tts) com fallback
-                         pyttsx3, e cache de áudio em disco (com limite
-                         de 500 arquivos, mais antigos são descartados).
-  state.py               -> estado compartilhado entre voz e painel web:
-                         status atual, histórico da conversa, e o botão
-                         de pausar o microfone.
-  web_server.py          -> servidor Flask local: mini-HUD, galáxia de
-                         memória e rotas JSON, restrito a 127.0.0.1, com
-                         cabeçalhos de segurança (CSP, X-Frame-Options)
-                         e proteção same-origin nas rotas que mudam estado.
-  desktop_app.py         -> abre a janela nativa (pywebview) apontando
-                         pro Flask local - essa é a janela do programa.
-                         O botão "×" só esconde a janela, não encerra o
-                         processo.
-  voice.py               -> captura de voz e o loop principal de escuta;
-                         pausa tolerante, verificação de locutor,
-                         transcrição via Whisper, cadastro de voz.
-  nico.py                -> ponto de entrada: liga tudo (voz, servidor
-                         web, lembretes, monitor de segurança, e
-                         pré-carregamento do Whisper) e abre a janela.
+2. ESTRUTURA DE PASTAS E ARQUIVOS
+Desde a rodada 43 o código fica organizado em pastas por área. Só o
+nico.py (ponto de entrada) ficou na raiz, porque os atalhos abrem ele.
+
+Nico/
+  nico.py                  -> ponto de entrada: liga tudo (voz, servidor
+                              web, lembretes, monitor de segurança, backup,
+                              pré-carregamento do Whisper) e abre as janelas.
+
+  core/  (a base usada por todo o resto)
+    config.py              -> todas as constantes/configurações (wake
+                              words, gatilhos de cada comando em português,
+                              chaves de API lidas do .env, etc.).
+    state.py               -> estado compartilhado entre voz e painel web:
+                              status atual, histórico da conversa, botão de
+                              pausar o microfone, pedidos pendentes.
+    database.py            -> SQLite: tabelas conversation, facts e
+                              reminders - conteúdo cifrado via
+                              crypto_utils.py antes de gravar, decifrado ao
+                              ler - e backup semanal automático.
+    crypto_utils.py        -> criptografia em repouso (Fernet/AES); chave
+                              protegida pela DPAPI do Windows, guardada em
+                              %LOCALAPPDATA%\Nico\secret.key.
+    text_utils.py          -> normalização de texto (sem acento),
+                              tokenização, detecção de comando incompleto,
+                              de pergunta de tempo real e de pedido
+                              "educado" (strip_request_wrapper).
+    personality.py         -> a personalidade do Nico (prompt do sistema
+                              usado pelas IAs).
+
+  brain/  (entender o pedido e montar a resposta)
+    commands.py            -> classify_command(), handle_command(),
+                              resolve_clarification() - o "roteador"
+                              central, inclusive as ferramentas (tools)
+                              que o Groq pode acionar.
+    llm.py                 -> integração com o Ollama local e hora atual.
+    cloud_llm.py           -> IA em nuvem: Groq (principal) -> Gemini ->
+                              Kimi, nessa ordem; também a visão do Gemini
+                              ("o que tem na minha tela?").
+    memory.py              -> busca de memória por palavras-chave (cache de
+                              respostas) via similaridade de Jaccard.
+    facts.py               -> busca nos fatos que a usuária pediu para
+                              lembrar (tabela facts).
+    documents.py           -> lê documentos (.txt/.md/.docx/.pdf) das
+                              pastas do Google Drive sincronizadas.
+    web_search.py          -> busca real na web via Tavily.
+    research.py            -> "Modo Pesquisa": busca na web + relatório PDF
+                              A4 inspirado na ABNT.
+    code_builder.py        -> gera projetos/sites de código e o "modo
+                              réplica", sempre numa pasta isolada
+                              (projetos_gerados/), nunca executado
+                              automaticamente. Bloqueia caminhos de arquivo
+                              inseguros (".." etc.) sugeridos pelo modelo.
+    calculator.py          -> calculadora de voz segura (AST, sem eval()),
+                              com limite de tamanho de operando/expoente.
+
+  audio/  (ouvir e falar)
+    voice.py               -> captura de voz e o loop principal de escuta;
+                              pausa tolerante, verificação de locutor,
+                              transcrição, cadastro de voz.
+    wake_word.py           -> detecção local de "Nico" via Vosk ou de duas
+                              palmas, sem conta ou chave.
+    speech_to_text.py      -> transcrição: Whisper do Groq primeiro,
+                              Whisper local (faster-whisper) de reserva.
+    speaker_id.py          -> reconhecimento de locutor opcional (x-vector
+                              do Vosk) - ignora áudio de TV/vídeo.
+    tts.py                 -> fala: voz neural (edge-tts) em pedaços, com
+                              fallback pyttsx3 e cache de áudio em disco
+                              (até 500 arquivos).
+
+  integrations/  (ações no computador e serviços externos)
+    system_control.py      -> abrir apps/sites, volume, música (teclas de
+                              mídia), janelas, captura de tela, bateria,
+                              área de transferência, YouTube (yt-dlp),
+                              "modo de trabalho" e documentação.
+    reminders.py           -> datas/horas em português (dateparser + regex
+                              próprio), lembretes (inclusive recorrentes),
+                              timers, agenda de hoje e modo foco.
+    weather.py             -> clima e previsão via Open-Meteo (sem chave).
+    google_calendar.py     -> leitura da agenda do Google via link iCal
+                              privado (somente leitura).
+    google_account.py      -> Gmail (somente leitura) e criação de eventos
+                              na Agenda, pelo login OAuth da usuária.
+    security_monitor.py    -> consulta somente de leitura do Norton e do
+                              Firewall, monitorados a cada 5 minutos.
+
+  ui/  (o que aparece na tela)
+    web_server.py          -> servidor Flask local: mini-HUD, galáxia de
+                              memória, robozinho e rotas JSON, restrito a
+                              127.0.0.1, com cabeçalhos de segurança (CSP,
+                              X-Frame-Options) e proteção same-origin nas
+                              rotas que mudam estado.
+    desktop_app.py         -> janelas nativas (pywebview): HUD, robozinho e
+                              balão de fala. O botão "×" do HUD só esconde
+                              a janela, não encerra o processo.
+    web/                   -> HTML/CSS/JS: index.html + hud.js (HUD),
+                              memory.html + galaxy.js + starfield.js
+                              (galáxia de memória), pet.html + pet.js
+                              (robozinho), style.css (tema).
+
+  docs/  (documentação para leitura)
+    COMANDOS_NICO.txt      -> comandos do PowerShell para rodar e manter.
+    Nico_Documentacao.txt  -> este documento.
+
+  scripts/
+    make_icon.py           -> gera o nico_icon.ico (utilitário avulso).
+
+  AGENTS.md                -> arquitetura detalhada e changelog oficial.
+  README.md                -> apresentação do projeto e árvore de pastas.
+  LICENSE                  -> todos os direitos reservados.
+  requirements.txt         -> dependências Python.
+  .env.example             -> modelo das chaves (sem chaves reais).
+  Iniciar Nico.bat         -> inicializador usado pelo atalho.
+  nico_icon.ico            -> ícone dos atalhos.
 
 Pastas geradas automaticamente (todas no .gitignore):
   tts_cache/         -> áudios já gerados pela voz neural (até 500
@@ -232,7 +269,7 @@ Vosk, o Whisper local e o reconhecimento de locutor não precisam de chave e
 usam modelos em %LOCALAPPDATA%\Nico\models.
 
 ------------------------------------------------------------------
-4. config.py - PRINCIPAIS GRUPOS DE CONSTANTES
+4. core/config.py - PRINCIPAIS GRUPOS DE CONSTANTES
 ------------------------------------------------------------------
 - Wake word/palmas: WAKE_WORDS, WAKE_WORD_ALIASES, WAKE_MODEL_PATH e os
   limiares CLAP_*.
@@ -276,7 +313,7 @@ usam modelos em %LOCALAPPDATA%\Nico\models.
   REMINDER_DEFAULT_HOUR, REMINDER_CHECK_INTERVAL_SECONDS.
 
 ------------------------------------------------------------------
-5. text_utils.py - NORMALIZAÇÃO E DETECÇÃO DE TEXTO
+5. core/text_utils.py - NORMALIZAÇÃO E DETECÇÃO DE TEXTO
 ------------------------------------------------------------------
 normalize_text(text)
   Minúsculas, SEM ACENTOS (decompõe e remove marcas - "não"/"nao",
@@ -301,7 +338,7 @@ strip_request_wrapper(text) -> (core_text, was_question)
   "Claro, ..." na frente (ver commands._affirm).
 
 ------------------------------------------------------------------
-6. database.py e crypto_utils.py - SQLITE E CRIPTOGRAFIA
+6. core/database.py e core/crypto_utils.py - SQLITE E CRIPTOGRAFIA
 ------------------------------------------------------------------
 Tabela conversation (id, user_text, assistant_text)
   Cache de perguntas/respostas que passaram pelo caminho do LLM (ver
@@ -337,7 +374,7 @@ Todas as consultas usam placeholders "?"; não há SQL dinâmico montado a
 partir de voz ou do Ollama (regra de segurança do projeto).
 
 ------------------------------------------------------------------
-7. memory.py - BUSCA DE MEMÓRIA POR PALAVRAS-CHAVE
+7. brain/memory.py - BUSCA DE MEMÓRIA POR PALAVRAS-CHAVE
 ------------------------------------------------------------------
 MemoryResult (dataclass): status ("hit"/"ambiguous"/"miss"), answer,
 candidates (só em "ambiguous").
@@ -354,7 +391,7 @@ find_conversation(user_text) -> MemoryResult
   esclarecer) e "miss" (cai pro LLM).
 
 ------------------------------------------------------------------
-8. llm.py e cloud_llm.py - MODELO LOCAL E REFORÇO NA NUVEM
+8. brain/llm.py e brain/cloud_llm.py - MODELO LOCAL E REFORÇO NA NUVEM
 ------------------------------------------------------------------
 llm.py
   build_context_prompt(command_text, conversation_history) monta um
@@ -375,7 +412,7 @@ cloud_llm.py
   especificamente para código.
 
 ------------------------------------------------------------------
-9. commands.py - O ROTEADOR CENTRAL
+9. brain/commands.py - O ROTEADOR CENTRAL
 ------------------------------------------------------------------
 CommandResult (dataclass): kind ("ANSWER"/"CLARIFY"/"INCOMPLETE"/
 "RESEARCH_CLARIFY"/"DOCUMENT_UPDATE_CLARIFY"), text, candidates (só em
@@ -480,7 +517,7 @@ para você")
   Nico, uma conversa separada pedindo pro Claude revisar e aplicar).
 
 ------------------------------------------------------------------
-11. system_control.py - AÇÕES NO COMPUTADOR
+11. integrations/system_control.py - AÇÕES NO COMPUTADOR
 ------------------------------------------------------------------
 open_target(name) - "abra o chrome", "abra o youtube", "abra o instagram"
   Procura em APP_SHORTCUTS (programas do Windows) e depois SITE_SHORTCUTS
@@ -518,7 +555,7 @@ get_battery_status() - usa psutil; em um PC sem bateria, avisa isso em
 vez de dar erro.
 
 ------------------------------------------------------------------
-12. wake_word.py, speaker_id.py e speech_to_text.py - VOZ LOCAL
+12. audio/wake_word.py, audio/speaker_id.py e audio/speech_to_text.py - VOZ LOCAL
 ------------------------------------------------------------------
 wake_word.py (detecção da wake word e das palmas)
   Vosk carrega o modelo oficial pequeno em português brasileiro
@@ -554,7 +591,7 @@ Depois da ativação (wake word ou palmas), o reconhecimento dos comandos
 tenta o Whisper do Groq, depois o Whisper local, depois o Google.
 
 ------------------------------------------------------------------
-13. tts.py - VOZ (TEXTO EM FALA)
+13. audio/tts.py - VOZ (TEXTO EM FALA)
 ------------------------------------------------------------------
 speak(text, set_status)
   Tenta primeiro a voz neural (edge-tts, "pt-BR-AntonioNeural" - a única
@@ -567,7 +604,7 @@ speak(text, set_status)
   português.
 
 ------------------------------------------------------------------
-14. state.py e web_server.py - PAINEL WEB (HUD) E API
+14. core/state.py e ui/web_server.py - PAINEL WEB (HUD) E API
 ------------------------------------------------------------------
 state.py - estado compartilhado, thread-safe, entre a voz e o painel web:
   conversation_history (lista em RAM, mostrada no transcript do HUD),
@@ -613,7 +650,7 @@ Todas as respostas do servidor incluem cabeçalhos de segurança
 o transcript do HUD usa textContent (não innerHTML) pra nunca executar
 HTML/JS que viesse de uma resposta do LLM ou de uma busca na web.
 
-A galáxia de memória (web/memory.html + web/galaxy.js) usa a biblioteca
+A galáxia de memória (ui/web/memory.html + ui/web/galaxy.js) usa a biblioteca
 vis-network (JS, via CDN) com um fundo de estrelas animado (tsParticles).
 Cada pergunta salva é um nó; duas perguntas se ligam por uma aresta se a
 similaridade de palavras-chave passar de GRAPH_EDGE_THRESHOLD. Clicar num
@@ -622,7 +659,7 @@ a barra superior tem um botão "Apagar tudo" - ambos pedem confirmação
 antes de apagar de verdade (ver seção 20, rodada 35).
 
 ------------------------------------------------------------------
-15. desktop_app.py e voice.py - JANELA E LOOP DE VOZ
+15. ui/desktop_app.py e audio/voice.py - JANELA E LOOP DE VOZ
 ------------------------------------------------------------------
 desktop_app.py
   open_desktop_window() espera o Flask responder e abre o HUD numa
@@ -638,7 +675,7 @@ desktop_app.py
   open_memory(), que abre a galáxia de memória (seção 14) no navegador
   padrão do Windows - não dentro da própria janela do HUD (ver seção 20,
   rodada 35).
-  Robozinho (rodada 36): segunda janela pywebview (/pet, web/pet.html),
+  Robozinho (rodada 36): segunda janela pywebview (/pet, ui/web/pet.html),
   recortada no formato do robô com SetWindowRgn (a transparência do
   pywebview não funciona com o WebView2 aqui); _pet_loop() move a janela
   e sorteia poses (andar, sentar, dormir, brincar). Clique -> abre o HUD.
@@ -675,7 +712,7 @@ automático do Windows usa pythonw.exe e a pasta Inicializar da conta atual.
 ------------------------------------------------------------------
 17. COMANDOS DE VALIDAÇÃO
 ------------------------------------------------------------------
-  py -3.11 -m py_compile config.py text_utils.py database.py memory.py llm.py cloud_llm.py web_search.py documents.py facts.py reminders.py system_control.py weather.py research.py calculator.py wake_word.py google_calendar.py commands.py tts.py voice.py state.py web_server.py desktop_app.py nico.py security_monitor.py personality.py crypto_utils.py speaker_id.py speech_to_text.py code_builder.py
+  py -3.11 -m compileall -q nico.py core brain audio integrations ui scripts
   py -3.11 nico.py
 
   (requirements.txt lista as dependências - ver seção 3; instale com
@@ -743,7 +780,7 @@ só como contexto histórico. A arquitetura ATUAL está descrita nas seções
 1 a 17 acima.
 
 ------------------------------------------------------------------
-20. HISTÓRICO RESUMIDO DAS RODADAS 4 a 39
+20. HISTÓRICO RESUMIDO DAS RODADAS 4 a 43
 ------------------------------------------------------------------
 A partir da rodada 4, cada rodada corresponde a uma seção "Follow-up
 round N" no arquivo AGENTS.md (que tem o relato completo, módulo por
@@ -875,6 +912,20 @@ não duplicar tudo:
        backup semanal criptografado; Gmail (só leitura) e criar eventos
        na Agenda pelo login do Google. As pastas do Drive tinham mudado
        de lugar e o .env foi corrigido.
+  40 - Respostas cortadas no meio corrigidas; conversa livre passa a
+       usar a nuvem primeiro (Ollama só de reserva); balão de fala
+       acompanha a frase que está sendo falada; HUD e galáxia com
+       rolagem que funciona.
+  41 - Respostas mais rápidas: transcrição pelo Whisper do Groq, aviso
+       "Hum..." enquanto pensa, ferramentas (tools) para pedidos ditos de
+       outros jeitos; robozinho sem manchas pretas e com poses novas.
+  42 - "AZ-900" mal transcrito: dica de vocabulário pro Whisper; e um
+       erro real de caractere especial no print que derrubava a voz.
+  43 - Código organizado em pastas: core/, brain/, audio/,
+       integrations/, ui/ (com ui/web/) e docs/. Nada mudou no
+       funcionamento; o nico.py continua na raiz. Validação agora é
+       "py -3.11 -m compileall -q nico.py core brain audio integrations
+       ui scripts".
 
 Para o relato completo de qualquer rodada (o que foi testado, que arquivo
 mudou exatamente, bugs encontrados durante o teste, etc.), consulte

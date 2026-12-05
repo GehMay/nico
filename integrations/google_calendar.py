@@ -17,7 +17,7 @@ import icalendar
 import recurring_ical_events
 import requests
 
-from config import GOOGLE_CALENDAR_ICS_URL
+from core.config import GOOGLE_CALENDAR_ICS_URL
 
 _REQUEST_TIMEOUT = 15
 

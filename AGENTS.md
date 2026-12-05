@@ -41,7 +41,13 @@ requests another language.
 
 ## Current Architecture
 
-The project is split into modules (entry point is still `nico.py`):
+The project is split into modules (entry point is still `nico.py`, at the root). Since round 43 they
+live in packages - `core/` (config, state, database, crypto_utils, text_utils, personality),
+`brain/` (commands, llm, cloud_llm, memory, facts, documents, web_search, research, code_builder,
+calculator), `audio/` (voice, tts, wake_word, speech_to_text, speaker_id), `integrations/` (weather,
+google_calendar, google_account, reminders, system_control, security_monitor), `ui/` (web_server,
+desktop_app, and the `web/` front-end folder) - and `docs/` holds `COMANDOS_NICO.txt` and
+`Nico_Documentacao.txt`. Module names below are unchanged; only their folder moved:
 
 - `config.py` - constants (wake words, DB path, Ollama settings, matching thresholds, voice
   settings, cloud API keys read from `.env` via `python-dotenv`, realtime-query keywords, graph edge
@@ -1639,6 +1645,24 @@ triggers" was adopted). Everything was measured before changing:
 - Row 164 ("Prefiro falar sobre o AZ-96") is a bad cached answer that also mentions the deleted
   Saturday-exam reminder; left for the user to delete (galaxy page) or ask Claude to.
 
+### Follow-up round 43: módulos organizados em pastas (2026-12-05)
+
+- All 29 modules moved from the root into five packages (`core/`, `brain/`, `audio/`,
+  `integrations/`, `ui/`, each with an empty `__init__.py`), `web/` moved to `ui/web/` (Flask's
+  `static_folder="web"` is relative to `web_server.py`, so it followed), and the two user docs
+  moved to `docs/`. Imports rewritten mechanically: `from config import X` -> `from core.config
+  import X`, `import state` -> `from core import state` (keeps the same name bound, so no other
+  code changed). `commands._append_document_update()` now writes to `<root>/docs/`.
+- Stayed at the root on purpose: `nico.py` (the Desktop/Startup shortcuts and `Iniciar Nico.bat`
+  run it), `nico_icon.ico` (the shortcuts' icon), `AGENTS.md`, `README.md`, `LICENSE`,
+  `requirements.txt`, `.env.example`. Runtime data paths (`nico_memory.db`, `tts_cache/`, etc.)
+  are still relative to the working directory, which is the root.
+- Validation is now `py -3.11 -m compileall -q nico.py core brain audio integrations ui scripts`
+  (picks up new modules without editing the command). README has the folder tree.
+- Verified: compile + import of every package, Flask test client 200 on `/`, `/memory`, `/pet`,
+  `/assets/*`, `/status`, `/api/memory/graph`, classification smoke test; restarted the running
+  Nico (old process would 404 the HUD, since `web/` moved) and `/status` came back "Ouvindo".
+
 ## Future Goals (explicitly deferred, not started)
 
 - Phone notifications and/or calls - previously implemented via CallMeBot (Telegram), removed in round
@@ -1693,13 +1717,12 @@ flag anything risky or destructive before doing it (see Safety and Data below).
 From the project directory:
 
 ```powershell
-py -3.11 -m py_compile config.py text_utils.py database.py memory.py llm.py cloud_llm.py web_search.py documents.py facts.py reminders.py system_control.py weather.py research.py calculator.py wake_word.py google_calendar.py google_account.py crypto_utils.py commands.py tts.py voice.py state.py web_server.py desktop_app.py nico.py
+py -3.11 -m compileall -q nico.py core brain audio integrations ui scripts
 py -3.11 nico.py
 ```
 
 The local Ollama endpoint is `http://localhost:11434/api/generate`.
-The local web panel listens on `http://0.0.0.0:5000` (printed with the LAN URL on startup, both the
-`localhost` and LAN addresses). Windows Firewall may prompt to allow Python on first run - accept it
-for the private network, or the phone panel won't be reachable from other devices.
-Optional cloud keys go in a local `.env` file - copy `.env.example` to `.env` and fill in whichever
-keys you want (`GROQ_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`); all are optional.
+The local web panel listens only on `http://127.0.0.1:5000` (loopback, since round 24 - not
+reachable from the phone/LAN).
+Optional cloud keys go in `%LOCALAPPDATA%\Nico\.env` (round 27; a project-root `.env` is only a
+legacy fallback) - copy `.env.example` there and fill in whichever keys you want; all are optional.

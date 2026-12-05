@@ -9,8 +9,8 @@ import requests
 
 import json
 
-from cloud_llm import SYSTEM_PROMPT, ask_cloud_fallback, ask_gemini_vision, ask_groq
-from config import (
+from brain.cloud_llm import SYSTEM_PROMPT, ask_cloud_fallback, ask_gemini_vision, ask_groq
+from core.config import (
     AGENDA_TRIGGERS,
     BATTERY_TRIGGERS,
     BRIEFING_TRIGGERS,
@@ -71,9 +71,9 @@ from config import (
     WEATHER_TRIGGERS,
     YOUTUBE_SEARCH_FILLER_WORDS,
 )
-from calculator import calculate_spoken, extract_expression
-from code_builder import build_project, replicate_app
-from database import (
+from brain.calculator import calculate_spoken, extract_expression
+from brain.code_builder import build_project, replicate_app
+from core.database import (
     save_reminder,
     delete_fact,
     delete_reminder,
@@ -82,16 +82,16 @@ from database import (
     save_conversation,
     save_fact,
 )
-from documents import build_document_prompt, search_documents
-from facts import build_facts_prompt, search_facts
-from google_calendar import get_today_events
-import google_account
-from llm import ask_ollama, build_context_prompt, get_current_time
-from memory import find_conversation, keyword_score
-from reminders import _format_local_pt, parse_title_and_due, get_today_agenda, list_upcoming_reminders, maybe_schedule_reminder, schedule_timer
-from research import run_research
-from security_monitor import describe_security_status, get_security_status, open_norton
-from state import (
+from brain.documents import build_document_prompt, search_documents
+from brain.facts import build_facts_prompt, search_facts
+from integrations.google_calendar import get_today_events
+from integrations import google_account
+from brain.llm import ask_ollama, build_context_prompt, get_current_time
+from brain.memory import find_conversation, keyword_score
+from integrations.reminders import _format_local_pt, parse_title_and_due, get_today_agenda, list_upcoming_reminders, maybe_schedule_reminder, schedule_timer
+from brain.research import run_research
+from integrations.security_monitor import describe_security_status, get_security_status, open_norton
+from core.state import (
     get_pending_delete,
     get_pending_document_update,
     get_pending_research,
@@ -101,7 +101,7 @@ from state import (
     set_pending_research,
     set_status,
 )
-from system_control import (
+from integrations.system_control import (
     get_battery_status,
     get_clipboard_text,
     grab_screen_jpeg,
@@ -119,10 +119,10 @@ from system_control import (
     volume_mute,
     volume_up,
 )
-from tts import speak
-from text_utils import tokenize, is_incomplete_command, is_realtime_query, normalize_text, strip_request_wrapper
-from weather import get_forecast_report, get_weather_report
-from web_search import build_search_prompt, search_web
+from audio.tts import speak
+from core.text_utils import tokenize, is_incomplete_command, is_realtime_query, normalize_text, strip_request_wrapper
+from integrations.weather import get_forecast_report, get_weather_report
+from brain.web_search import build_search_prompt, search_web
 
 
 @dataclass
@@ -871,8 +871,8 @@ def _append_document_update(target_name, content):
     allowed_targets = {"Nico_Documentacao.txt", "COMANDOS_NICO.txt"}
     if target_name not in allowed_targets or not content.strip():
         raise ValueError("destino ou conteúdo de atualização inválido")
-    project_root = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(project_root, target_name)
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(project_root, "docs", target_name)
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(f"\n\n--- Atualização ({timestamp}) ---\n{content.strip()}\n")

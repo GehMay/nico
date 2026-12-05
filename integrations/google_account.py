@@ -12,14 +12,14 @@ import os
 import threading
 from email.utils import parseaddr
 
-from config import (
+from core.config import (
     GOOGLE_CLIENT_FILE,
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
     GOOGLE_TOKEN_PATH,
     REMINDER_TIMEZONE,
 )
-from crypto_utils import decrypt_bytes, encrypt_bytes
+from core.crypto_utils import decrypt_bytes, encrypt_bytes
 
 SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",

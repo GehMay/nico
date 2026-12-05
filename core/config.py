@@ -12,7 +12,7 @@ _EXTERNAL_ENV_PATH = os.path.join(_ENV_DIR, ".env")
 if os.path.isfile(_EXTERNAL_ENV_PATH):
     load_dotenv(_EXTERNAL_ENV_PATH)
 else:
-    load_dotenv()  # fallback: .env local ao lado deste arquivo, se existir
+    load_dotenv()  # fallback: .env local na raiz do projeto, se existir
 
 # Comparados sem acento (text_utils.normalize_text agora remove acentos),
 # por isso aqui ficam só formas sem acento.

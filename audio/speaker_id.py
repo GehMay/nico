@@ -15,7 +15,7 @@ import os
 
 import pyaudio
 
-from config import (
+from core.config import (
     ENROLL_VOICE_DURATION_SECONDS,
     SPEAKER_MODEL_PATH,
     SPEAKER_SIMILARITY_THRESHOLD,
@@ -23,7 +23,7 @@ from config import (
     WAKE_FRAME_LENGTH,
     WAKE_SAMPLE_RATE,
 )
-from crypto_utils import decrypt_text, encrypt_text
+from core.crypto_utils import decrypt_text, encrypt_text
 
 try:
     from vosk import KaldiRecognizer, SpkModel
@@ -54,7 +54,7 @@ def _extract_embedding(pcm16k):
     """pcm16k: áudio PCM 16-bit mono a 16kHz. Devolve a lista de floats do
     x-vector, ou None se o áudio for curto demais para gerar um embedding.
     """
-    import wake_word  # import tardio - evita ciclo e reusa o modelo já carregado
+    from audio import wake_word  # import tardio - evita ciclo e reusa o modelo já carregado
 
     recognizer = KaldiRecognizer(wake_word._load_model(), WAKE_SAMPLE_RATE)
     recognizer.SetSpkModel(_load_spk_model())

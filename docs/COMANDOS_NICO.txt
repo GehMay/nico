@@ -7,6 +7,21 @@ Set-Location "C:\Users\<seu-usuario>\OneDrive\Área de Trabalho\Nico"
 
 Isso muda a pasta atual para o projeto. No PowerShell, use Set-Location; o formato `cd /d` é do Prompt de Comando (cmd), não do PowerShell.
 
+ONDE FICA CADA COISA (desde a rodada 43)
+----------------------------------------
+
+Os comandos abaixo continuam sendo rodados da pasta raiz do projeto (onde fica o nico.py), não de dentro das subpastas.
+
+- nico.py (raiz): ponto de entrada - é ele que se inicia.
+- core/: configurações, banco de dados, criptografia, estado e texto.
+- brain/: comandos, IAs (Ollama e nuvem), memória, fatos, documentos, pesquisa, calculadora e gerador de código.
+- audio/: escuta, "Nico"/palmas, transcrição, reconhecimento de voz e fala.
+- integrations/: apps/volume/música, lembretes, clima, Google Agenda/Gmail, Norton/Firewall.
+- ui/: servidor do painel e janelas (HUD, robozinho, balão); ui/web/ tem o HTML/CSS/JS.
+- docs/: este arquivo e o Nico_Documentacao.txt.
+- scripts/: utilitários avulsos (make_icon.py).
+A árvore completa, com cada arquivo, está no README.md e na seção 2 do Nico_Documentacao.txt.
+
 PYTHON / NICO
 -------------
 
@@ -16,8 +31,8 @@ Mostra a versão do Python 3.11 que será usada.
 py -3.11 -m pip install -r requirements.txt
 Instala ou atualiza as dependências listadas do Nico, incluindo geração/leitura de PDF.
 
-py -3.11 -m py_compile config.py text_utils.py database.py memory.py llm.py cloud_llm.py web_search.py documents.py facts.py reminders.py system_control.py weather.py research.py calculator.py wake_word.py google_calendar.py commands.py tts.py voice.py state.py web_server.py desktop_app.py nico.py security_monitor.py personality.py crypto_utils.py speaker_id.py speech_to_text.py code_builder.py
-Verifica erros de sintaxe em todos os módulos do projeto. Não inicia o Nico e não testa microfone, Ollama, Google Calendar ou o banco.
+py -3.11 -m compileall -q nico.py core brain audio integrations ui scripts
+Verifica erros de sintaxe em todos os módulos do projeto (todas as pastas de código). Um arquivo novo dentro dessas pastas entra automaticamente, sem precisar editar o comando. Não inicia o Nico e não testa microfone, Ollama, Google Calendar ou o banco.
 
 py -3.11 nico.py
 Inicia o Nico: o robozinho aparece andando acima da barra de tarefas; clique nele para abrir o HUD. O botão "×" da janela só esconde o HUD - não encerra o Nico. Para encerrar de verdade, feche o processo pelo Gerenciador de Tarefas (pythonw.exe).
@@ -182,7 +197,7 @@ LEMBRETES
 
 - Os comandos acima são para PowerShell.
 - O Nico usa Python 3.11; prefira sempre `py -3.11` para executá-lo ou compilá-lo.
-- `py_compile` verifica sintaxe, mas não substitui os testes reais de voz, banco e Ollama.
+- `compileall` verifica sintaxe, mas não substitui os testes reais de voz, banco e Ollama.
 - Nunca coloque credenciais, chaves ou conversas privadas no Git. O .gitignore já contém nico_memory.db e .env.
 - A chave real do .env mora fora da pasta do projeto, em %LOCALAPPDATA%\Nico\.env (não sincroniza com o OneDrive). O .env.example dentro da pasta do projeto é só um modelo com instruções - nunca coloque uma chave real nele.
 
@@ -191,7 +206,7 @@ ATUALIZAÇÃO DE DOCUMENTO / PESQUISA
 
 - Peça "atualize a documentação do Nico" ou "edite esse documento". Se faltar o arquivo ou o texto, Nico pergunta antes de gravar.
 - Para indicar o conteúdo diretamente, diga, por exemplo: "atualize a documentação do Nico com: [texto]" ou "comandos: [texto]". O texto é acrescentado ao arquivo escolhido; o conteúdo anterior não é sobrescrito.
-- Os arquivos aceitos são Nico_Documentacao.txt e COMANDOS_NICO.txt. Essa ação não altera o Codebase Memory do Projeto4 nem o banco SQLite.
+- Os arquivos aceitos são Nico_Documentacao.txt e COMANDOS_NICO.txt (ambos na pasta docs/). Essa ação não altera o Codebase Memory do Projeto4 nem o banco SQLite.
 - Relatórios do Modo Pesquisa são salvos automaticamente em RESEARCH_FOLDER (Nico Notes no Drive quando NOTES_FOLDER está configurada). A pesquisa não entra no cache de conversas nem na tabela de fatos.
 - Para uma pergunta comum, acrescente "não salve isso na memória" para responder sem consultar ou gravar o cache de conversas. Essa instrução não apaga itens já existentes.
 - "salve a pesquisa no Drive" informa a configuração de destino; a pasta do Drive depende de NOTES_FOLDER no arquivo local .env.

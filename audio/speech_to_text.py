@@ -15,7 +15,7 @@ from functools import lru_cache
 
 import requests
 
-from config import (
+from core.config import (
     GROQ_API_KEY,
     WHISPER_COMPUTE_TYPE,
     WHISPER_DEVICE,

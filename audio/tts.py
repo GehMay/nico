@@ -15,10 +15,10 @@ import edge_tts
 import pygame
 import pyttsx3
 
-from config import NEURAL_VOICE, TTS_CACHE_DIR, USE_NEURAL_VOICE, USE_TTS_CACHE, VOICE_INDEX
-import state
-import wake_word
-from text_utils import normalize_text
+from core.config import NEURAL_VOICE, TTS_CACHE_DIR, USE_NEURAL_VOICE, USE_TTS_CACHE, VOICE_INDEX
+from core import state
+from audio import wake_word
+from core.text_utils import normalize_text
 
 _mixer_ready = False
 

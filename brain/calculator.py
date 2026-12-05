@@ -2,7 +2,7 @@ import ast
 import operator
 import re
 
-from text_utils import normalize_text
+from core.text_utils import normalize_text
 
 # Avaliador aritmético seguro - interpreta a árvore sintática manualmente e só
 # aceita números e operadores, em vez de usar eval() (que executaria

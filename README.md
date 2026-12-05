@@ -42,6 +42,60 @@ de memória, transcript e controles.
   repouso (AES/Fernet, chave protegida por DPAPI do Windows), com backup semanal automático
   também cifrado.
 
+## Estrutura de pastas
+
+```text
+Nico/
+├── nico.py                 # ponto de entrada: liga tudo (voz, painel, lembretes, robozinho)
+├── core/                   # base usada por todo o resto
+│   ├── config.py           #   todas as configurações e gatilhos de comando (lê o .env)
+│   ├── state.py            #   estado compartilhado entre threads (status, histórico, mic)
+│   ├── database.py         #   SQLite: conversas, fatos, lembretes e backup automático
+│   ├── crypto_utils.py     #   criptografia dos dados pessoais (Fernet + DPAPI)
+│   ├── text_utils.py       #   normalização de texto, tokens, pedidos "educados"
+│   └── personality.py      #   personalidade do Nico (prompt do sistema)
+├── brain/                  # entender o pedido e montar a resposta
+│   ├── commands.py         #   roteador central: classifica e executa cada comando
+│   ├── llm.py              #   modelo local (Ollama)
+│   ├── cloud_llm.py        #   IA em nuvem: Groq -> Gemini -> Kimi
+│   ├── memory.py           #   busca na memória de conversas (similaridade)
+│   ├── facts.py            #   fatos que a usuária pediu para lembrar
+│   ├── documents.py        #   leitura das pastas de pesquisa/anotações do Drive
+│   ├── web_search.py       #   busca na web (Tavily)
+│   ├── research.py         #   "Modo Pesquisa": relatório em PDF com referências
+│   ├── code_builder.py     #   geração de projetos e "modo réplica" (pasta isolada)
+│   └── calculator.py       #   calculadora falada, sem eval()
+├── audio/                  # ouvir e falar
+│   ├── voice.py            #   loop de voz: ativação -> ouvir -> responder
+│   ├── wake_word.py        #   detecção local de "Nico" e de duas palmas (Vosk)
+│   ├── speech_to_text.py   #   transcrição (Groq Whisper, Whisper local)
+│   ├── speaker_id.py       #   reconhecimento da voz da usuária
+│   └── tts.py              #   fala (edge-tts, com voz local de reserva)
+├── integrations/           # ações no computador e serviços externos
+│   ├── system_control.py   #   abrir apps/sites, volume, música, print, janelas
+│   ├── reminders.py        #   lembretes, timers, agenda e foco
+│   ├── weather.py          #   clima e previsão (Open-Meteo)
+│   ├── google_calendar.py  #   agenda do Google (link iCal, só leitura)
+│   ├── google_account.py   #   Gmail (só leitura) e criação de eventos (OAuth)
+│   └── security_monitor.py #   estado do Norton e do Firewall
+├── ui/                     # o que aparece na tela
+│   ├── web_server.py       #   servidor Flask local (HUD, galáxia, API)
+│   ├── desktop_app.py      #   janelas pywebview: HUD, robozinho e balão de fala
+│   └── web/                #   HTML/CSS/JS: HUD, galáxia de memória, robozinho
+├── docs/                   # documentação para leitura
+│   ├── COMANDOS_NICO.txt   #   comandos do PowerShell para rodar e manter o Nico
+│   └── Nico_Documentacao.txt # documentação completa do projeto
+├── scripts/                # utilitários avulsos (ex.: make_icon.py gera o ícone)
+├── AGENTS.md               # arquitetura detalhada e histórico de decisões
+├── requirements.txt        # dependências Python
+├── .env.example            # modelo das chaves de API (o .env real fica fora do repositório)
+├── Iniciar Nico.bat        # atalho para iniciar o Nico
+└── nico_icon.ico           # ícone do atalho
+```
+
+Pastas criadas durante o uso (`tts_cache/`, `screenshots/`, `projetos_gerados/`, `pesquisas/`,
+`anotacoes/`) e o banco `nico_memory.db` ficam na raiz e não vão para o Git.
+
 ## Stack
 
 Python 3.11, Flask, SQLite, Groq/Gemini/Kimi, Ollama, Vosk, Whisper (Groq e faster-whisper),
@@ -58,7 +112,7 @@ explorar o código e abrir uma Issue com perguntas.
 
 Requer Python 3.11 e (opcionais) Ollama local, chaves de API gratuitas para Groq, Gemini, Kimi e
 Tavily, um link iCal do Google Calendar e um cliente OAuth do Google para Gmail/Agenda - veja [`.env.example`](.env.example) e
-[`COMANDOS_NICO.txt`](COMANDOS_NICO.txt) para o passo a passo.
+[`docs/COMANDOS_NICO.txt`](docs/COMANDOS_NICO.txt) para o passo a passo.
 
 ```powershell
 py -3.11 -m pip install -r requirements.txt

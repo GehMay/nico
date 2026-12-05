@@ -2,7 +2,7 @@ import datetime
 
 import requests
 
-from config import (
+from core.config import (
     CONTEXT_HISTORY_LIMIT,
     OLLAMA_KEEP_ALIVE,
     OLLAMA_MODEL,
@@ -11,7 +11,7 @@ from config import (
     OLLAMA_TIMEOUT,
     OLLAMA_URL,
 )
-from personality import NICO_PERSONALITY_PROMPT
+from core.personality import NICO_PERSONALITY_PROMPT
 
 
 def build_context_prompt(command_text, conversation_history):

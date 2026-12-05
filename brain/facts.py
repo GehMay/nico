@@ -1,6 +1,6 @@
-from database import fetch_all_facts
-from memory import keyword_score
-from text_utils import tokenize
+from core.database import fetch_all_facts
+from brain.memory import keyword_score
+from core.text_utils import tokenize
 
 
 def search_facts(query_text, max_results=5):

@@ -17,9 +17,9 @@ import time
 
 import requests
 
-from cloud_llm import ask_cloud_fallback, ask_gemini, ask_groq, ask_kimi
-from web_search import search_web
-from config import (
+from brain.cloud_llm import ask_cloud_fallback, ask_gemini, ask_groq, ask_kimi
+from brain.web_search import search_web
+from core.config import (
     CODE_GEN_TIMEOUT,
     GROQ_TOKENS_PER_MINUTE,
     MAX_PROJECT_FILE_BYTES,

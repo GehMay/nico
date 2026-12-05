@@ -3,8 +3,8 @@ import os
 import sqlite3
 import time
 
-from config import BACKUP_EVERY_DAYS, BACKUP_FOLDER, BACKUP_KEEP, DB_PATH
-from crypto_utils import decrypt_text, encrypt_bytes, encrypt_text
+from core.config import BACKUP_EVERY_DAYS, BACKUP_FOLDER, BACKUP_KEEP, DB_PATH
+from core.crypto_utils import decrypt_text, encrypt_bytes, encrypt_text
 
 
 def open_database():

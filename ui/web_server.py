@@ -2,13 +2,13 @@ import threading
 
 from flask import Flask, jsonify, request, send_from_directory
 
-import state
-from commands import handle_command
-from config import GRAPH_EDGE_THRESHOLD
-from database import delete_all_conversations, delete_conversation, fetch_all_conversations
-from memory import keyword_score
-from text_utils import tokenize
-from tts import speak
+from core import state
+from brain.commands import handle_command
+from core.config import GRAPH_EDGE_THRESHOLD
+from core.database import delete_all_conversations, delete_conversation, fetch_all_conversations
+from brain.memory import keyword_score
+from core.text_utils import tokenize
+from audio.tts import speak
 
 app = Flask(__name__, static_folder="web", static_url_path="/assets")
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024

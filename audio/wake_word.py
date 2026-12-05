@@ -6,8 +6,8 @@ import struct
 import time
 from functools import lru_cache
 
-import state
-from config import (
+from core import state
+from core.config import (
     CLAP_MAX_INTERVAL_SECONDS,
     CLAP_MIN_CREST_FACTOR,
     CLAP_MIN_INTERVAL_SECONDS,
@@ -20,7 +20,7 @@ from config import (
     WAKE_WORD_ALIASES,
     WAKE_WORDS,
 )
-from text_utils import normalize_text
+from core.text_utils import normalize_text
 
 try:
     import pyaudio

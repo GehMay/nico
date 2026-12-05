@@ -3,21 +3,21 @@ import time
 import requests
 import speech_recognition as sr
 
-import state
-from desktop_app import set_pet_listening
-import speaker_id
-import speech_to_text
-import wake_word
-from commands import classify_command, handle_command, resolve_clarification
-from config import (
+from core import state
+from ui.desktop_app import set_pet_listening
+from audio import speaker_id
+from audio import speech_to_text
+from audio import wake_word
+from brain.commands import classify_command, handle_command, resolve_clarification
+from core.config import (
     ENROLL_VOICE_TRIGGERS,
     INCOMPLETE_TRAILING_WORDS,
     RECOGNIZER_PAUSE_THRESHOLD_SECONDS,
     WAKE_WORD_ALIASES,
     WAKE_WORDS,
 )
-from text_utils import normalize_text, strip_request_wrapper
-from tts import play_ack, speak
+from core.text_utils import normalize_text, strip_request_wrapper
+from audio.tts import play_ack, speak
 
 recognizer = sr.Recognizer()
 recognizer.pause_threshold = RECOGNIZER_PAUSE_THRESHOLD_SECONDS
