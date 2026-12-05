@@ -5,6 +5,8 @@ from config import AMBIGUITY_MARGIN, MATCH_THRESHOLD, MAX_CLARIFICATION_CANDIDAT
 from database import fetch_all_conversations
 from text_utils import tokenize
 
+SAME_ANSWER_THRESHOLD = 0.5  # respostas com >= 50% das palavras em comum = mesmo conteúdo
+
 
 @dataclass
 class MemoryResult:
@@ -54,6 +56,10 @@ def find_conversation(user_text):
         second_score >= MATCH_THRESHOLD - AMBIGUITY_MARGIN
         and best_score - second_score < AMBIGUITY_MARGIN
     )
+    # Perguntas repetidas sobre o mesmo assunto deixam várias respostas quase
+    # iguais salvas; perguntar "qual delas?" aí não ajuda, então usa a melhor.
+    if is_ambiguous and keyword_score(tokenize(best_answer), tokenize(scored[1][2])) >= SAME_ANSWER_THRESHOLD:
+        is_ambiguous = False
     if is_ambiguous:
         candidates = [(q, a) for _, q, a in scored[:MAX_CLARIFICATION_CANDIDATES]]
         return MemoryResult(status="ambiguous", candidates=candidates)

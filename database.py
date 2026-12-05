@@ -1,7 +1,10 @@
+import glob
+import os
 import sqlite3
+import time
 
-from config import DB_PATH
-from crypto_utils import decrypt_text, encrypt_text
+from config import BACKUP_EVERY_DAYS, BACKUP_FOLDER, BACKUP_KEEP, DB_PATH
+from crypto_utils import decrypt_text, encrypt_bytes, encrypt_text
 
 
 def open_database():
@@ -27,6 +30,11 @@ def create_table():
     notified INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )""")
+    # Lembretes que se repetem: "daily" ou "w0".."w6" (segunda..domingo).
+    # Coluna nova, vazia nos lembretes antigos - nenhum dado é alterado.
+    columns = [row[1] for row in connection.execute("PRAGMA table_info(reminders)")]
+    if "repeat" not in columns:
+        connection.execute("ALTER TABLE reminders ADD COLUMN repeat TEXT")
     connection.commit()
     connection.close()
 
@@ -83,17 +91,24 @@ def save_fact(fact_text):
 
 def fetch_all_facts():
     connection = open_database()
-    cursor = connection.execute("SELECT fact_text, created_at FROM facts ORDER BY id DESC")
+    cursor = connection.execute("SELECT id, fact_text, created_at FROM facts ORDER BY id DESC")
     rows = cursor.fetchall()
     connection.close()
-    return [(decrypt_text(fact_text), created_at) for fact_text, created_at in rows]
+    return [(fact_id, decrypt_text(fact_text), created_at) for fact_id, fact_text, created_at in rows]
 
 
-def save_reminder(reminder_text, due_at_iso):
+def delete_fact(fact_id):
+    connection = open_database()
+    connection.execute("DELETE FROM facts WHERE id = ?", (fact_id,))
+    connection.commit()
+    connection.close()
+
+
+def save_reminder(reminder_text, due_at_iso, repeat=None):
     connection = open_database()
     connection.execute(
-        "INSERT INTO reminders (reminder_text, due_at) VALUES (?, ?)",
-        (encrypt_text(reminder_text), due_at_iso)
+        "INSERT INTO reminders (reminder_text, due_at, repeat) VALUES (?, ?, ?)",
+        (encrypt_text(reminder_text), due_at_iso, repeat)
     )
     connection.commit()
     connection.close()
@@ -102,12 +117,19 @@ def save_reminder(reminder_text, due_at_iso):
 def fetch_due_reminders(now_iso):
     connection = open_database()
     cursor = connection.execute(
-        "SELECT id, reminder_text FROM reminders WHERE notified = 0 AND due_at <= ?",
+        "SELECT id, reminder_text, due_at, repeat FROM reminders WHERE notified = 0 AND due_at <= ?",
         (now_iso,)
     )
     rows = cursor.fetchall()
     connection.close()
-    return [(reminder_id, decrypt_text(reminder_text)) for reminder_id, reminder_text in rows]
+    return [(reminder_id, decrypt_text(text), due_at, repeat) for reminder_id, text, due_at, repeat in rows]
+
+
+def reschedule_reminder(reminder_id, due_at_iso):
+    connection = open_database()
+    connection.execute("UPDATE reminders SET due_at = ? WHERE id = ?", (due_at_iso, reminder_id))
+    connection.commit()
+    connection.close()
 
 
 def fetch_reminders_between(start_iso, end_iso):
@@ -129,3 +151,64 @@ def mark_reminder_notified(reminder_id):
     )
     connection.commit()
     connection.close()
+
+
+def fetch_pending_reminders():
+    """Lembretes que ainda não tocaram, do mais próximo ao mais distante."""
+    connection = open_database()
+    cursor = connection.execute(
+        "SELECT id, reminder_text, due_at, repeat FROM reminders WHERE notified = 0 ORDER BY due_at"
+    )
+    rows = cursor.fetchall()
+    connection.close()
+    return [(reminder_id, decrypt_text(text), due_at, repeat) for reminder_id, text, due_at, repeat in rows]
+
+
+def delete_reminder(reminder_id):
+    connection = open_database()
+    connection.execute("DELETE FROM reminders WHERE id = ?", (reminder_id,))
+    connection.commit()
+    connection.close()
+
+
+def backup_if_due(now=None):
+    """Faz o backup semanal se o último tiver mais de BACKUP_EVERY_DAYS dias.
+    Usa a API de backup do SQLite (cópia consistente mesmo com o Nico
+    gravando) e criptografa o arquivo inteiro. Devolve o caminho ou None."""
+    now = time.time() if now is None else now
+    os.makedirs(BACKUP_FOLDER, exist_ok=True)
+    existing = sorted(glob.glob(os.path.join(BACKUP_FOLDER, "auto_*.db.enc")))
+    if existing and now - os.path.getmtime(existing[-1]) < BACKUP_EVERY_DAYS * 86400:
+        return None
+
+    temp_path = os.path.join(BACKUP_FOLDER, "_tmp_backup.db")
+    source = open_database()
+    target = sqlite3.connect(temp_path)
+    try:
+        source.backup(target)
+    finally:
+        target.close()
+        source.close()
+    try:
+        with open(temp_path, "rb") as handle:
+            data = encrypt_bytes(handle.read())
+    finally:
+        os.remove(temp_path)
+    path = os.path.join(BACKUP_FOLDER, time.strftime("auto_%Y%m%d_%H%M%S.db.enc", time.localtime(now)))
+    with open(path, "wb") as handle:
+        handle.write(data)
+
+    for old in sorted(glob.glob(os.path.join(BACKUP_FOLDER, "auto_*.db.enc")))[:-BACKUP_KEEP]:
+        os.remove(old)
+    return path
+
+
+def backup_loop(check_interval_seconds=6 * 3600):
+    while True:
+        try:
+            path = backup_if_due()
+            if path:
+                print("Database backup saved:", path)
+        except Exception as error:
+            print("Database backup failed:", error)
+        time.sleep(check_interval_seconds)

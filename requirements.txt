@@ -2,7 +2,7 @@ pyttsx3
 SpeechRecognition
 requests
 PyAudio
-edge-tts
+edge-tts>=7.3.1
 pygame
 flask
 pywebview
@@ -21,3 +21,4 @@ pywin32
 yt-dlp
 faster-whisper
 numpy
+google-auth-oauthlib

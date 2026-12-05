@@ -11,9 +11,15 @@ def search_facts(query_text, max_results=5):
     if not query_tokens:
         return []
 
+    # Palavras curtas ("me", "e", "de", "as") aparecem em quase tudo e faziam
+    # qualquer pergunta "bater" com qualquer fato - exige uma palavra de verdade.
+    query_words = {token for token in query_tokens if len(token) >= 4}
     matches = []
-    for fact_text, _created_at in fetch_all_facts():
-        score = keyword_score(query_tokens, tokenize(fact_text))
+    for _fact_id, fact_text, _created_at in fetch_all_facts():
+        fact_tokens = tokenize(fact_text)
+        if not query_words & set(fact_tokens):
+            continue
+        score = keyword_score(query_tokens, fact_tokens)
         if score > 0:
             matches.append((score, fact_text))
 

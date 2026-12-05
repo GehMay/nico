@@ -118,7 +118,8 @@ async function refreshHistory() {
     entry.append(you, nico);
     return entry;
   }));
-  el.scrollTop = el.scrollHeight;
+  // Mostra o começo da última resposta (não o fim), pra ler de cima pra baixo.
+  if (el.lastElementChild) el.lastElementChild.scrollIntoView({ block: 'start' });
 }
 
 async function sendCommand() {

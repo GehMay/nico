@@ -13,10 +13,15 @@ raciocínio completo por trás dessa decisão.
 import datetime
 import os
 import re
+import time
 
-from cloud_llm import ask_kimi
+import requests
+
+from cloud_llm import ask_cloud_fallback, ask_gemini, ask_groq, ask_kimi
+from web_search import search_web
 from config import (
     CODE_GEN_TIMEOUT,
+    GROQ_TOKENS_PER_MINUTE,
     MAX_PROJECT_FILE_BYTES,
     MAX_PROJECT_FILES,
     PROJECTS_FOLDER,
@@ -77,7 +82,36 @@ def _parse_files(response_text):
     return files
 
 
-def build_project(description):
+def _generate_code(prompt):
+    """Kimi primeiro (o preferido pra código); se falhar (sem chave, sem
+    saldo, fora do ar), Groq com orçamento de tokens; por último Gemini."""
+    try:
+        return ask_kimi(prompt, system_prompt=CODE_SYSTEM_PROMPT, timeout=CODE_GEN_TIMEOUT)
+    except Exception as error:
+        print("Kimi failed, trying Groq for code:", error)
+
+    # O Groq gratuito aceita ~8000 tokens/minuto contando pergunta + resposta
+    # máxima; sem limitar a resposta, ele recusa (429) na hora.
+    # shortcut: estimativa de 3 caracteres por token; com tokenizer real daria pra apertar mais.
+    max_tokens = max(2000, GROQ_TOKENS_PER_MINUTE - 400 - len(CODE_SYSTEM_PROMPT + prompt) // 3)
+    for attempt in range(2):
+        try:
+            return ask_groq(
+                prompt, system_prompt=CODE_SYSTEM_PROMPT, timeout=CODE_GEN_TIMEOUT, max_tokens=max_tokens
+            )
+        except requests.HTTPError as error:
+            print("Groq code generation failed:", error)
+            if attempt or error.response is None or error.response.status_code != 429:
+                break
+            time.sleep(60)  # cota do minuto estourada (ex.: pela etapa de pesquisa) - espera renovar
+        except Exception as error:
+            print("Groq code generation failed:", error)
+            break
+
+    return ask_gemini(prompt, system_prompt=CODE_SYSTEM_PROMPT, timeout=CODE_GEN_TIMEOUT)
+
+
+def build_project(description, name=None):
     """Gera um projeto a partir da descrição pedida e salva em uma subpasta
     nova e isolada dentro de `config.PROJECTS_FOLDER`. Nunca executa nada.
     Devolve o caminho da pasta criada.
@@ -86,14 +120,12 @@ def build_project(description):
     falhar, ou se a resposta não contiver nenhum arquivo reconhecível.
     """
     prompt = f"Pedido do usuário: {description}"
-    response_text = ask_kimi(prompt, system_prompt=CODE_SYSTEM_PROMPT, timeout=CODE_GEN_TIMEOUT)
-
-    files = _parse_files(response_text)
+    files = _parse_files(_generate_code(prompt))
     if not files:
         raise RuntimeError("O modelo não devolveu nenhum arquivo reconhecível.")
 
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    project_dir = os.path.join(PROJECTS_FOLDER, f"{timestamp}_{_safe_filename_slug(description)}")
+    project_dir = os.path.join(PROJECTS_FOLDER, f"{timestamp}_{_safe_filename_slug(name or description)}")
     os.makedirs(project_dir, exist_ok=True)
 
     for relative_path, content in files.items():
@@ -103,3 +135,73 @@ def build_project(description):
             handle.write(content)
 
     return project_dir
+
+
+RECON_SYSTEM_PROMPT = (
+    "Você analisa aplicativos a partir de informações públicas e escreve um "
+    "mapa de reconhecimento em português do Brasil, em Markdown simples. "
+    "Baseie-se somente nas fontes fornecidas; quando algo for dedução, "
+    "marque com (inferido). Descreva funções e fluxos com suas próprias "
+    "palavras - não copie textos, slogans nem nomes de marca do app."
+)
+
+
+def _build_recon_prompt(app_name, results):
+    snippets = "\n".join(
+        f"[{index}] {result.get('title', '')} ({result.get('url', '')}): "
+        f"{result.get('content', '')[:1000]}"
+        for index, result in enumerate(results, start=1)
+    )
+    return (
+        f"Monte o mapa de reconhecimento do app \"{app_name}\" com estas seções:\n"
+        "1. Resumo (o que o app faz e para quem)\n"
+        "2. Telas (lista numerada S01, S02... com o que cada uma mostra)\n"
+        "3. Fluxos principais do usuário (passo a passo)\n"
+        "4. Funcionalidades, cada uma marcada como DEVE, DEVERIA ou PODERIA ter\n"
+        "5. Modelo de dados provável (entidades e campos)\n"
+        "6. Fontes (os números [n] usados)\n"
+        "Seja direto: no máximo 600 palavras no total.\n\n"
+        f"Fontes públicas:\n{snippets}"
+    )
+
+
+def replicate_app(app_name):
+    """Versão simplificada do fluxo replica-*: pesquisa o app na web,
+    escreve um mapa de telas/fluxos/funcionalidades e pede ao Kimi um
+    projeto ORIGINAL inspirado nesse mapa (nome, visual e textos novos,
+    dados de exemplo). Salva o mapa como MAPA_RECON.md junto do projeto, na
+    mesma pasta isolada de build_project. Nunca executa nada.
+    Devolve o caminho da pasta criada; levanta RuntimeError em falha.
+    """
+    queries = (
+        f"{app_name} app funcionalidades",
+        f"{app_name} como funciona telas tutorial",
+        f"{app_name} review features",
+    )
+    results, seen = [], set()
+    for query in queries:
+        for result in search_web(query, max_results=4):
+            url = (result or {}).get("url")
+            if url and url not in seen:
+                seen.add(url)
+                results.append(result)
+    if not results:
+        raise RuntimeError(f"a busca não encontrou nada sobre '{app_name}'")
+
+    recon_map = ask_cloud_fallback(
+        _build_recon_prompt(app_name, results), system_prompt=RECON_SYSTEM_PROMPT
+    )
+    description = (
+        f"Crie um app web ORIGINAL inspirado nas funcionalidades do mapa abaixo "
+        f"(referência: {app_name}). Regras: invente um nome e uma identidade "
+        "visual próprios; não use o nome, logo, ícones, cores de marca nem "
+        "textos do app original; use dados de exemplo (sem backend real). "
+        "Implemente primeiro o fluxo principal completo, depois as funcionalidades "
+        "marcadas como DEVE. Inclua um README.md explicando como abrir e o "
+        "que ficou de fora.\n\nMapa de reconhecimento:\n" + recon_map
+    )
+    project_dir = build_project(description, name=f"replica-{app_name}")
+    with open(os.path.join(project_dir, "MAPA_RECON.md"), "w", encoding="utf-8") as handle:
+        handle.write(recon_map)
+    return project_dir
+

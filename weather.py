@@ -56,15 +56,56 @@ def _geocode_city(city):
     return result["name"], result["latitude"], result["longitude"]
 
 
+def _locate():
+    return _geocode_city(WEATHER_CITY) if WEATHER_CITY else _detect_city_by_ip()
+
+
+_WEEKDAYS_SHORT = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+
+
+def get_forecast_report(week=False):
+    """Previsão de amanhã, ou dos próximos 7 dias com week=True, numa fala
+    curta. Mesmo serviço gratuito do clima atual (Open-Meteo)."""
+    import datetime
+
+    city, lat, lon = _locate()
+    response = requests.get(
+        FORECAST_URL,
+        params={
+            "latitude": lat,
+            "longitude": lon,
+            "daily": "weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "timezone": "auto",
+            "forecast_days": 8,
+        },
+        timeout=10,
+    )
+    response.raise_for_status()
+    daily = response.json()["daily"]
+
+    def day(i):
+        rain = daily["precipitation_probability_max"][i]
+        rain_text = f", {rain}% de chance de chuva" if rain else ""
+        return (
+            f"{_describe_weather_code(daily['weathercode'][i])}, "
+            f"de {round(daily['temperature_2m_min'][i])} a {round(daily['temperature_2m_max'][i])} graus{rain_text}"
+        )
+
+    if not week:
+        return f"Amanhã em {city}: {day(1)}."
+    parts = []
+    for i in range(1, 8):
+        weekday = _WEEKDAYS_SHORT[datetime.date.fromisoformat(daily["time"][i]).weekday()]
+        parts.append(f"{weekday}, {day(i)}")
+    return f"Previsão da semana em {city}: " + "; ".join(parts) + "."
+
+
 def get_weather_report():
     """Retorna uma frase curta com o clima atual, usando WEATHER_CITY (do
     .env) ou, se vazio, a cidade detectada pelo IP. Levanta uma exceção se
     algo falhar - quem chama decide o que fazer (ex.: cair pra busca web).
     """
-    if WEATHER_CITY:
-        city, lat, lon = _geocode_city(WEATHER_CITY)
-    else:
-        city, lat, lon = _detect_city_by_ip()
+    city, lat, lon = _locate()
 
     response = requests.get(
         FORECAST_URL,

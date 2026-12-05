@@ -80,7 +80,9 @@ function showDetail(id, question, answer) {
   selectedMemoryId = id;
   document.getElementById('detail-q').innerText = 'Você: ' + question;
   document.getElementById('detail-a').innerText = 'Nico: ' + answer;
-  document.getElementById('detail').style.display = 'block';
+  const detail = document.getElementById('detail');
+  detail.style.display = 'block';
+  detail.scrollTop = 0; // sempre abre mostrando a pergunta
 }
 
 function closeDetail() {

@@ -30,6 +30,8 @@
   #detail {
     position: absolute; bottom: 16px; left: 16px; right: 16px;
     max-width: 640px;
+    /* não passa da barra do topo; resposta longa ganha barra de rolagem em vez de sumir pra cima */
+    max-height: calc(100vh - 110px); overflow-y: auto; box-sizing: border-box;
     padding: 14px 18px;
     display: none;
     z-index: 5;

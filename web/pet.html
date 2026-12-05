@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Nico - robozinho</title>
+<!-- Medidas em pixels batem com o recorte da janela em desktop_app.PET_POSES:
+     janela 120x80, robô de 56x72 centrado (x 32..88, y 8..80).
+     Regra: nenhuma animação pode mexer na borda de uma peça - o que sai do
+     recorte some, e o que fica vazio dentro dele aparece como mancha preta.
+     Movimento do corpo inteiro (andar, pular, dançar) é a janela que se move. -->
+<style>
+  :root { --c: #22e5ff; }
+  html, body { margin: 0; background: #05060a; overflow: hidden; user-select: none; }
+  #bot { position: absolute; left: 50%; bottom: 0; width: 56px; height: 72px;
+         margin-left: -28px; cursor: pointer; }
+  #bot.left { transform: scaleX(-1); }
+  .antenna { position: absolute; left: 26px; top: 0; width: 4px; height: 12px; background: #8a93b8; }
+  .antenna::after { content: ""; position: absolute; left: -4px; top: -6px; width: 12px; height: 12px;
+                    border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+  .head { position: absolute; left: 4px; top: 12px; width: 48px; height: 40px; border-radius: 18px;
+          background: radial-gradient(circle at 35% 25%, #3b3f63, #151729 75%);
+          border: 2px solid var(--c); box-shadow: 0 0 12px var(--c); box-sizing: border-box; }
+  .visor { position: absolute; left: 7px; top: 9px; width: 30px; height: 15px; border-radius: 8px; background: #05060a; }
+  .eye { position: absolute; top: 4px; width: 6px; height: 7px; border-radius: 3px; background: var(--c);
+         box-shadow: 0 0 6px var(--c); animation: blink 4s infinite; }
+  .eye.l { left: 6px; } .eye.r { left: 18px; }
+  .mouth { position: absolute; left: 19px; top: 28px; width: 8px; height: 2px; border-radius: 2px; background: var(--c); }
+  #bot.talking .mouth { animation: talk .35s infinite alternate; }
+  .leg { position: absolute; top: 52px; width: 8px; height: 14px; border-radius: 4px; background: #8a93b8; }
+  .leg.l { left: 15px; } .leg.r { left: 33px; }
+  .ball { display: none; position: absolute; left: 58px; top: 53px; width: 14px; height: 14px; border-radius: 50%;
+          box-sizing: border-box; background: #ffb347; border: 3px solid #ff5fa2; border-left-color: #ffe08a;
+          animation: roll .9s linear infinite; }
+  #bubble { display: none; position: absolute; left: 88px; top: 6px; width: 28px; height: 20px;
+            border-radius: 10px; background: #1d2140; color: #b9c3ff; font: bold 11px/20px sans-serif;
+            text-align: center; animation: doze 2s ease-in-out infinite alternate; }
+  body.left #bubble { left: 4px; }
+
+  /* andar: o passo é a janela subindo e descendo (desktop_app); aqui só o olhar */
+  #bot.walk .eye { transform: translateX(2px); }
+  #bot.play .ball { display: block; }
+  /* sentar e dormir: corpo abaixa, pernas somem */
+  #bot.sit .head, #bot.sit .antenna, #bot.sleep .head, #bot.sleep .antenna { transform: translateY(14px); }
+  #bot.sit .leg, #bot.sleep .leg { display: none; }
+  #bot.sit .head { animation: sway 3s ease-in-out infinite; }
+  #bot.sleep .eye { height: 2px; top: 7px; animation: none; }
+  #bot.sleep .antenna::after { background: #1d5f6a; box-shadow: none; } /* cor apagada (opacidade mostraria o fundo preto) */
+  body.sleep #bubble { display: block; }
+  /* escutar: olhos maiores e antena pulsando */
+  #bot.listen .eye { height: 10px; top: 2px; animation: none; }
+  #bot.listen .antenna::after { animation: pulse .6s infinite alternate; }
+
+  /* no ar (pulando, caindo, carregado): pernas balançando, olhos arregalados */
+  #bot.air .eye { height: 9px; top: 3px; animation: none; }
+  /* feliz (clique duplo): olhos em "^ ^" */
+  #bot.happy .eye, #bot.dance .eye { background: none; box-shadow: none; border: solid var(--c); border-width: 3px 3px 0 0;
+                    width: 5px; height: 5px; top: 6px; transform: rotate(-45deg); animation: none; }
+  #bot.dance .antenna::after { animation: pulse .5s infinite alternate; }
+  #bot.happy .mouth, #bot.dance .mouth { width: 10px; height: 4px; left: 18px; border-radius: 0 0 6px 6px; }
+
+  /* pesquisando: lupa parada (vidro brilhando), olhos varrendo, antena piscando */
+  .lens { display: none; position: absolute; left: 48px; top: 26px; width: 14px; height: 14px;
+          border-radius: 50%; box-sizing: border-box; border: 3px solid var(--c);
+          background: linear-gradient(120deg, #0d3a44 40%, #7ff3ff 50%, #0d3a44 60%) 0 0 / 300% 100%;
+          animation: glint 2s ease-in-out infinite; }
+  .handle { display: none; position: absolute; left: 53px; top: 40px; width: 4px; height: 9px;
+            background: #8a93b8; }
+  #bot.search .lens, #bot.search .handle { display: block; }
+  #bot.search .eye { animation: look 2s ease-in-out infinite alternate; }
+  #bot.search .antenna::after { animation: pulse .8s infinite alternate; }
+  @keyframes glint { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @keyframes look { from { transform: translateX(-2px); } to { transform: translateX(3px); } }
+  /* olhando em volta (parado, curioso) */
+  #bot.look .eye { animation: look 1.6s ease-in-out infinite alternate; }
+  /* bocejando (acordando): boca aberta e olhos apertados */
+  #bot.yawn .eye { height: 2px; top: 6px; animation: none; }
+  #bot.yawn .mouth { width: 8px; height: 7px; top: 25px; border-radius: 50%; animation: yawn 2.4s ease-in-out; }
+  @keyframes yawn { 0% { height: 2px; } 40%, 70% { height: 7px; } 100% { height: 2px; } }
+
+  /* pensando: notebook na frente, olhos olhando pra tela, linhas "digitando" */
+  .laptop { display: none; position: absolute; left: 44px; top: 59px; width: 29px; height: 4px;
+            background: #8a93b8; }
+  .laptop::before { content: ""; position: absolute; left: 4px; top: -15px; width: 21px; height: 15px;
+                    box-sizing: border-box; border: 2px solid #8a93b8; background:
+                    repeating-linear-gradient(#05060a 0 2px, var(--c) 2px 3px); background-size: 100% 6px;
+                    animation: typing 1.4s steps(3) infinite; }
+  #bot.think .laptop { display: block; }
+  #bot.think .eye { height: 5px; top: 6px; transform: translateX(3px); animation: none; }
+  #bot.think .antenna::after { animation: pulse 1s infinite alternate; }
+  @keyframes typing { from { background-position: 0 0; } to { background-position: 0 6px; } }
+  /* lendo: livro aberto, uma página virando por cima, olhos de lado */
+  .book { display: none; position: absolute; left: 47px; top: 30px; width: 22px; height: 15px;
+          background: #e6f6ff; box-shadow: inset 0 0 0 1px #8a93b8, inset -11px 0 0 -10px #8a93b8; }
+  .book::after { content: ""; position: absolute; left: 11px; top: 1px; width: 10px; height: 13px;
+                 background: #c9d6ff; transform-origin: left; animation: page 3s ease-in-out infinite; }
+  #bot.read .book { display: block; }
+  #bot.read .eye { height: 5px; top: 7px; animation: look 3s ease-in-out infinite alternate; }
+  @keyframes page { 0%, 70% { transform: scaleX(0); } 85% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+
+  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+  @keyframes talk { from { height: 2px; } to { height: 6px; } }
+  @keyframes roll { to { transform: rotate(360deg); } }
+  @keyframes sway { 0%, 100% { transform: translateY(14px) rotate(0); } 50% { transform: translateY(14px) rotate(-6deg); } }
+  @keyframes doze { from { color: #b9c3ff; } to { color: #4b5282; } }
+  @keyframes pulse { from { box-shadow: 0 0 4px var(--c); } to { box-shadow: 0 0 16px 4px var(--c); } }
+</style>
+</head>
+<body>
+  <div id="bot" class="walk" title="Clique para abrir o Nico">
+    <div class="antenna"></div>
+    <div class="head"><div class="visor"><div class="eye l"></div><div class="eye r"></div></div><div class="mouth"></div></div>
+    <div class="leg l"></div><div class="leg r"></div>
+    <div class="ball"></div>
+    <div class="handle"></div>
+    <div class="lens"></div>
+    <div class="laptop"></div>
+    <div class="book"></div>
+  </div>
+  <div id="bubble">zZ</div>
+  <script src="/assets/pet.js"></script>
+</body>
+</html>

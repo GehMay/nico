@@ -6,7 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="/assets/style.css">
 <style>
-  body { display:flex; align-items:stretch; padding:0; overflow:hidden; }
+  /* altura fixa: sem ela o transcript cresce além da janela e a barra de rolagem nunca aparece */
+  body { display:flex; align-items:stretch; padding:0; overflow:hidden; height:100vh; min-height:0; box-sizing:border-box; }
   .island {
     width:100%; height:100%; display:grid;
     grid-template-columns:72px 1fr 38px 38px 30px;

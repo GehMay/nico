@@ -48,6 +48,11 @@ def memory_page():
     return send_from_directory(app.static_folder, "memory.html")
 
 
+@app.route("/pet")
+def pet_page():
+    return send_from_directory(app.static_folder, "pet.html")
+
+
 @app.route("/status")
 def status():
     return jsonify(status=state.get_status(), mic_enabled=state.is_mic_enabled())

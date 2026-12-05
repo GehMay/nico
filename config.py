@@ -86,6 +86,13 @@ ENROLL_VOICE_TRIGGERS = (
 # mais rápido e perde precisão, principalmente em nomes.
 WHISPER_MODEL_SIZE = "base"
 WHISPER_LANGUAGE = "pt"
+# Dica de vocabulário pro Whisper (Groq e local): sem ela, siglas e nomes
+# técnicos viram palavras parecidas ("AZ-900" virava "AZ-96", "C900", "Z900").
+# Acrescente aqui termos que você costuma falar e ele erra.
+WHISPER_VOCABULARY_HINT = (
+    "Conversa com o Nico sobre estudos e tecnologia: AZ-900, Microsoft Azure, "
+    "Python, PHP, SQL, MariaDB, MySQL, PDO, DER, MER."
+)
 WHISPER_DEVICE = "cpu"
 WHISPER_COMPUTE_TYPE = "int8"
 
@@ -102,19 +109,28 @@ OPEN_NORTON_TRIGGERS = ("abra o norton", "abra norton", "abrir o norton", "abrir
 # uma pausa natural pra pensar/procurar uma palavra, que cortava o comando
 # pela metade). Valor mais alto = menos cortes no meio da fala, mas cada
 # comando demora um pouco mais pra ser processado (precisa desse tanto de
-# silêncio pra confirmar que a fala acabou).
-RECOGNIZER_PAUSE_THRESHOLD_SECONDS = 1.6
+# silêncio pra confirmar que a fala acabou). 1.6s deixava toda resposta
+# lenta; com 1.0s, uma frase que para numa palavra solta ("e", "de", "o")
+# continua sendo ouvida (voice._command_loop) em vez de ser cortada.
+RECOGNIZER_PAUSE_THRESHOLD_SECONDS = 1.0
 
 DB_PATH = "nico_memory.db"
+# Backup automático e criptografado do banco, fora do OneDrive. Para
+# restaurar: crypto_utils.decrypt_bytes(conteúdo do .enc) -> arquivo .db.
+BACKUP_FOLDER = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Nico", "backups"
+)
+BACKUP_EVERY_DAYS = 7
+BACKUP_KEEP = 8  # guarda os 8 mais recentes (~2 meses)
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
 OLLAMA_MODEL = "qwen2.5:1.5b"
 OLLAMA_TIMEOUT = 180
 OLLAMA_TEMPERATURE = 0.3
-# Corta a geração depois de ~90 tokens (respostas de voz são curtas mesmo)
-# e mantém o modelo carregado na memória por 30 min entre usos, para não
-# pagar o custo de recarregar o modelo a cada pergunta.
-OLLAMA_NUM_PREDICT = 90
+# Limite de tokens da resposta (se bater no limite, llm.py corta na última
+# frase completa) e mantém o modelo carregado na memória por 30 min entre
+# usos, para não pagar o custo de recarregar o modelo a cada pergunta.
+OLLAMA_NUM_PREDICT = 140
 OLLAMA_KEEP_ALIVE = "30m"
 
 # Voz local de fallback (pyttsx3/SAPI5), usada só se a voz neural falhar
@@ -181,6 +197,57 @@ REMINDER_CHECK_INTERVAL_SECONDS = 30
 # de lembretes (ver reminders.schedule_timer()).
 TIMER_TRIGGERS = ("timer", "cronometro", "alarme")
 
+# Apagar/listar por voz: "cancela o lembrete da prova", "esquece que eu
+# tenho dentista", "quais são meus lembretes". Palavras soltas em qualquer
+# ordem (lição da rodada 11), e o Nico sempre pede confirmação antes de apagar.
+DELETE_VERBS = {
+    "cancela", "cancele", "cancelar", "apaga", "apague", "apagar", "remove", "remova",
+    "remover", "exclui", "exclua", "excluir", "deleta", "delete",
+}
+REMINDER_WORDS = {"lembrete", "lembretes", "timer", "alarme", "cronometro"}
+FORGET_WORDS = {"esquece", "esqueca", "esquecer"}
+CONFIRM_YES_WORDS = {"sim", "pode", "confirma", "confirmo", "isso", "claro", "apaga", "apague", "ok"}
+CONFIRM_NO_WORDS = {"nao", "deixa", "cancela", "cancelar", "mantem", "mantenha"}
+
+# "anota isso: comprar pilha" - grava o texto num arquivo do dia em
+# NOTES_FOLDER (o Nico já lê essa pasta depois). Diferente de "anota que..."
+# (REMEMBER), que guarda um fato no banco.
+NOTE_TRIGGERS = (
+    "anota isso", "anote isso", "anota ai", "anote ai", "faz uma anotacao", "faca uma anotacao",
+    "nova anotacao", "toma nota", "tome nota", "tomar nota", "anotar isso", "anota pra mim", "anota para mim",
+)
+NOTES_LOCAL_FOLDER = "anotacoes"  # usada só se NOTES_FOLDER não estiver configurada
+
+# "quais as notícias de hoje?", "novidades de games" - resume o arquivo mais
+# recente da pesquisa diária (DOCUMENTS_FOLDER). "notícias sobre X" fica de
+# fora: isso vai pra busca na web, que acha qualquer assunto.
+NEWS_TRIGGERS = ("noticia", "novidades", "o que ha de novo", "o que tem de novo")
+NEWS_TOPICS = {
+    "tecnologia": "TECHNOLOGY", "politica": "POLITICS", "games": "GAMES", "jogos": "GAMES",
+    "anime": "ANIME", "animes": "ANIME", "manga": "MANGA", "mangas": "MANGA",
+    "manhwa": "MANHWA", "manhwas": "MANHWA",
+}
+
+# Janelas: atalhos de teclado do Windows, como o volume.
+SHOW_DESKTOP_TRIGGERS = (
+    "area de trabalho", "minimiza tudo", "minimizar tudo", "minimize tudo", "esconde as janelas",
+    "esconder as janelas", "volta as janelas", "traz as janelas", "traga as janelas",
+)
+SWITCH_WINDOW_TRIGGERS = (
+    "troca de janela", "trocar de janela", "troque de janela", "muda de janela", "mudar de janela",
+    "mude de janela", "janela anterior", "volta pra janela", "volta para a janela",
+)
+
+# "modo foco" / "modo foco de 50 minutos": avisa quando acabar o foco e
+# quando acabar a pausa (via lembretes); o robozinho fica no notebook.
+FOCUS_WORDS = {"foco", "pomodoro", "concentracao"}  # só valem com "modo" ou verbo de parar
+FOCUS_STOP_WORDS = {"pare", "parar", "encerra", "encerrar", "encerre", "termina", "terminar",
+                    "sai", "sair", "desliga", "desligar"} | DELETE_VERBS
+FOCUS_DEFAULT_MINUTES = 25
+FOCUS_BREAK_MINUTES = 5
+FOCUS_END_TEXT = "fim do foco, hora de uma pausa de {break_minutes} minutos"
+FOCUS_BREAK_END_TEXT = "a pausa acabou, bora voltar"
+
 # "o que eu tenho hoje", "minha agenda" - lista os lembretes de hoje e,
 # se configurado, os eventos de hoje do Google Calendar (ver google_calendar.py).
 AGENDA_TRIGGERS = ("o que eu tenho hoje", "o que tenho hoje", "minha agenda", "agenda de hoje", "meus compromissos")
@@ -189,6 +256,21 @@ AGENDA_TRIGGERS = ("o que eu tenho hoje", "o que tenho hoje", "minha agenda", "a
 # google_calendar.py para como conseguir). Vazio por padrão - sem isso, a
 # agenda do Nico mostra só os lembretes que você mesma pediu pra guardar.
 GOOGLE_CALENDAR_ICS_URL = os.environ.get("GOOGLE_CALENDAR_ICS_URL", "")
+
+# Login do Google (Gmail só leitura + criar eventos) - ver google_account.py.
+# Vazio = recurso desligado. O token fica criptografado fora do OneDrive.
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_CLIENT_FILE = os.path.join(_ENV_DIR, "google_client_secret.json")
+GOOGLE_TOKEN_PATH = os.path.join(_ENV_DIR, "google_token.enc")
+EMAIL_WORDS = {"email", "emails", "gmail"}
+EMAIL_SEND_WORDS = {"manda", "mande", "mandar", "envia", "envie", "enviar", "escreve", "escreva", "responde", "responda"}
+CALENDAR_CREATE_TRIGGERS = (
+    "marca na agenda", "marca na minha agenda", "marque na agenda", "marque na minha agenda",
+    "coloca na agenda", "coloca na minha agenda", "coloque na agenda", "coloque na minha agenda",
+    "adiciona na agenda", "adiciona na minha agenda", "adicione na agenda", "adicione na minha agenda",
+    "cria um evento", "crie um evento", "criar um evento", "agenda pra mim", "agende",
+)
 
 # "bom dia" - clima + agenda do dia numa única fala, estilo briefing matinal.
 BRIEFING_TRIGGERS = ("bom dia", "resumo do dia", "me da um resumo", "me de um resumo")
@@ -333,6 +415,27 @@ VOLUME_MUTE_TRIGGERS = ("mudo", "silencio", "silencia")
 SCREENSHOT_TRIGGERS = ("tira um print", "tire um print", "tirar um print", "captura de tela", "print da tela", "screenshot")
 SCREENSHOT_FOLDER = "screenshots"
 
+# "O que tem na minha tela?" - print enviado ao Gemini (não é salvo em disco).
+SCREEN_DESCRIBE_TRIGGERS = (
+    "o que tem na minha tela", "o que tem na tela", "descreva minha tela",
+    "descreva a tela", "o que voce esta vendo", "o que voce ve na tela",
+    "leia minha tela", "le minha tela", "olha minha tela", "olhe minha tela",
+)
+
+# Música: teclas de mídia do Windows (funciona com Spotify, YouTube, etc.).
+# A frase precisa ter uma destas palavras E um verbo de ação logo no começo.
+MUSIC_WORDS = {"musica", "musicas", "faixa", "som", "spotify"}
+MUSIC_NEXT_WORDS = {"proxima", "proximo", "pula", "pule", "pular", "passa", "passe", "avanca", "avance"}
+MUSIC_PREV_WORDS = {"anterior", "volta", "volte", "voltar"}
+MUSIC_TOGGLE_WORDS = {
+    "pausa", "pause", "pausar", "para", "pare", "parar", "continua", "continue",
+    "retoma", "retome", "toca", "toque", "tocar", "play", "solta", "solte",
+}
+
+# Área de transferência ("resume o que eu copiei", "traduz o que copiei").
+CLIPBOARD_TRIGGERS = ("que copiei", "que eu copiei", "area de transferencia", "texto copiado")
+CLIPBOARD_MAX_CHARS = 8000  # cabe na cota por minuto do Groq gratuito
+
 # "bateria" sozinho já é um gatilho claro e natural o suficiente (mesmo
 # espírito da lição do round 11: preferir palavra-chave solta a frase exata).
 BATTERY_TRIGGERS = ("bateria",)
@@ -340,7 +443,12 @@ BATTERY_TRIGGERS = ("bateria",)
 # "clima"/"tempo" já estão em REALTIME_KEYWORDS (cai na busca web genérica),
 # mas esses gatilhos pegam a pergunta antes disso, pra usar a API gratuita
 # do Open-Meteo (mais rápida e confiável que busca + LLM pra isso).
-WEATHER_TRIGGERS = ("previsao do tempo", "como esta o tempo", "vai chover", "esta chovendo", "clima", "quantos graus")
+WEATHER_TRIGGERS = (
+    "previsao do tempo", "como esta o tempo", "vai chover", "esta chovendo", "clima", "quantos graus",
+    "tempo amanha", "tempo pra amanha", "tempo para amanha", "tempo essa semana", "tempo nesta semana",
+    "tempo da semana", "tempo na semana", "vai fazer frio", "vai fazer calor", "previsao da semana",
+    "previsao pra amanha", "previsao para amanha",
+)
 # Cidade padrão (opcional, lida do .env). Se vazia, o Nico tenta descobrir
 # a cidade atual pelo IP (ip-api.com, grátis, sem chave).
 WEATHER_CITY = os.environ.get("WEATHER_CITY", "")
@@ -359,7 +467,8 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_MODEL = "openai/gpt-oss-120b"
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = "gemini-3.8-flash"
+# 3.8-flash chegou a levar 60-90s por resposta (2026-11-21); 3.5-flash ~3s e aceita imagem.
+GEMINI_MODEL = "gemini-3.5-flash"
 
 # Kimi (Moonshot AI) - terceiro reforço em nuvem, mesmo formato de API da
 # OpenAI (compatível com o mesmo jeito de chamar do Groq). Sem conta/chave
@@ -431,7 +540,17 @@ CREATE_PROJECT_TRIGGERS = (
     "sugira uma melhoria para voce", "sugira uma melhoria pra voce",
     "crie uma funcionalidade para voce", "crie uma funcionalidade pra voce",
 )
+# "Modo réplica": pesquisa um app existente e gera um projeto ORIGINAL
+# inspirado nas telas/fluxos dele (ver code_builder.replicate_app).
+REPLICA_TRIGGERS = (
+    "modo replica", "clone o app", "clone o aplicativo", "clone o site",
+    "faca um clone do", "faca um clone da", "faca um clone de",
+    "crie um clone do", "crie um clone da", "crie um clone de",
+    "faca uma replica do", "faca uma replica da", "faca uma replica de",
+    "replique o app", "replique o aplicativo", "replique o site",
+)
 CODE_GEN_TIMEOUT = 120
+GROQ_TOKENS_PER_MINUTE = 8000  # limite do plano gratuito do Groq (cabeçalho x-ratelimit-limit-tokens)
 MAX_PROJECT_FILES = 25
 MAX_PROJECT_FILE_BYTES = 300_000
 

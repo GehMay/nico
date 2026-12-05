@@ -73,3 +73,12 @@ def decrypt_text(stored_text):
         # Chave diferente (ex.: outra conta do Windows) - não dá pra ler,
         # mas não deve travar o app; melhor mostrar isso do que quebrar.
         return "[não foi possível decifrar - chave local diferente]"
+
+
+def encrypt_bytes(data):
+    """Arquivo inteiro (ex.: backup do banco), com a mesma chave DPAPI."""
+    return _fernet().encrypt(data)
+
+
+def decrypt_bytes(data):
+    return _fernet().decrypt(data)

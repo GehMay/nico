@@ -1,5 +1,6 @@
 import glob
 import os
+from functools import lru_cache
 
 import docx
 from pypdf import PdfReader
@@ -77,6 +78,13 @@ def _read_sections(path):
     return _read_text_sections(path)
 
 
+@lru_cache(maxsize=256)
+def _tokenized_sections(path, _mtime):
+    """Lê e tokeniza o arquivo uma vez por versão (a data de modificação
+    entra na chave): ler os arquivos do Drive a cada pergunta custava 1-2,6s."""
+    return [(section, tokenize(section)) for section in _read_sections(path)]
+
+
 def search_documents(query_text, max_results=5):
     """Procura trechos relevantes nos documentos locais configurados
     (DOCUMENT_FOLDERS). Retorna uma lista de (score, nome_do_arquivo, trecho).
@@ -87,8 +95,12 @@ def search_documents(query_text, max_results=5):
 
     matches = []
     for path in _list_recent_files():
-        for section in _read_sections(path):
-            score = keyword_score(query_tokens, tokenize(section))
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        for section, section_tokens in _tokenized_sections(path, mtime):
+            score = keyword_score(query_tokens, section_tokens)
             if score >= DOCUMENT_MATCH_THRESHOLD:
                 matches.append((score, os.path.basename(path), section))
 

@@ -4,19 +4,20 @@ import requests
 import speech_recognition as sr
 
 import state
-from desktop_app import hide_desktop_window, show_desktop_window
+from desktop_app import set_pet_listening
 import speaker_id
 import speech_to_text
 import wake_word
-from commands import handle_command, resolve_clarification
+from commands import classify_command, handle_command, resolve_clarification
 from config import (
     ENROLL_VOICE_TRIGGERS,
+    INCOMPLETE_TRAILING_WORDS,
     RECOGNIZER_PAUSE_THRESHOLD_SECONDS,
     WAKE_WORD_ALIASES,
     WAKE_WORDS,
 )
-from text_utils import normalize_text
-from tts import speak
+from text_utils import normalize_text, strip_request_wrapper
+from tts import play_ack, speak
 
 recognizer = sr.Recognizer()
 recognizer.pause_threshold = RECOGNIZER_PAUSE_THRESHOLD_SECONDS
@@ -38,10 +39,11 @@ def is_wake_word(text):
     return False
 
 
-def _listen_once(set_status, timeout, phrase_time_limit=None, verify_speaker=False):
+def _listen_once(set_status, timeout, phrase_time_limit=None, verify_speaker=False, adjust=True):
     with sr.Microphone() as source:
         set_status("Ouvindo")
-        recognizer.adjust_for_ambient_noise(source, duration=0.5)
+        if adjust:  # na continuação de uma frase não dá pra perder esse meio segundo
+            recognizer.adjust_for_ambient_noise(source, duration=0.5)
         audio = recognizer.listen(source, timeout=timeout, phrase_time_limit=phrase_time_limit)
     if not state.is_mic_enabled():
         set_status("Pausado")
@@ -55,6 +57,12 @@ def _listen_once(set_status, timeout, phrase_time_limit=None, verify_speaker=Fal
             return ""
 
     set_status("Pensando")
+
+    text = speech_to_text.transcribe_groq(audio.get_wav_data(convert_rate=16000, convert_width=2))
+    if text is not None:
+        if text:
+            return text
+        raise sr.UnknownValueError()
 
     if speech_to_text.is_available():
         # Whisper local entende nomes/palavras em inglês misturados na
@@ -83,7 +91,6 @@ def voice_cycle(conversation_history, set_status):
         if state.is_mic_enabled() or state.get_status() != status:
             state.set_mic_enabled(False)
             set_status(status)
-            show_desktop_window()
         time.sleep(2)
         return
 
@@ -107,15 +114,21 @@ def voice_cycle(conversation_history, set_status):
         print("Local wake-word detection failed; microphone disabled without cloud fallback:", error)
         state.set_mic_enabled(False)
         set_status("Erro - falha na wake word local")
-        show_desktop_window()
         return
 
     if not activated:
         set_status("Pausado")
         return
 
-    show_desktop_window()
+    # O HUD só abre clicando no robozinho; aqui ele só para e "escuta".
+    set_pet_listening(True)
+    try:
+        _command_loop(conversation_history, set_status)
+    finally:
+        set_pet_listening(False)
 
+
+def _command_loop(conversation_history, set_status):
     speak("Sim, estou ouvindo.", set_status)
 
     while True:
@@ -123,8 +136,6 @@ def voice_cycle(conversation_history, set_status):
             command_text = _listen_once(set_status, timeout=10, verify_speaker=True)
         except sr.WaitTimeoutError:
             print("No command for 10 seconds. Waiting for wake word.")
-            if state.is_mic_enabled():
-                hide_desktop_window()
             break
         except sr.UnknownValueError:
             print("I didn't understand that command.")
@@ -132,10 +143,20 @@ def voice_cycle(conversation_history, set_status):
         except sr.RequestException as error:
             print("Speech recognition service unavailable:", error)
             speak("Não consigo acessar o serviço de reconhecimento de voz agora.", set_status)
-            hide_desktop_window()
             break
 
-        print("Google heard the command:", repr(command_text))
+        # Pausa curta pra responder rápido; se a frase parou numa palavra
+        # solta ("e", "de", "o"...), a pessoa só estava pensando: escuta o resto.
+        while normalize_text(command_text).split()[-1:] and                 normalize_text(command_text).split()[-1] in INCOMPLETE_TRAILING_WORDS:
+            try:
+                rest = _listen_once(set_status, timeout=4, verify_speaker=True, adjust=False)
+            except (sr.WaitTimeoutError, sr.UnknownValueError, sr.RequestException):
+                break
+            if not rest:
+                break
+            command_text = f"{command_text} {rest}"
+
+        print("Heard the command:", repr(command_text))
 
         if not command_text or not command_text.strip():
             if not state.is_mic_enabled():
@@ -152,6 +173,9 @@ def voice_cycle(conversation_history, set_status):
                     set_status,
                 )
             continue
+
+        if len(normalize_text(command_text).split()) > 2 and                 classify_command(strip_request_wrapper(command_text)[0]) == "LLM":
+            play_ack()  # "Hum..." na hora, enquanto a resposta é buscada
 
         try:
             result = handle_command(command_text, conversation_history)

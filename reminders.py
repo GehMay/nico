@@ -5,7 +5,15 @@ import time
 from dateparser.search import search_dates
 
 from config import REMINDER_DEFAULT_HOUR, REMINDER_TIMEZONE
-from database import fetch_due_reminders, fetch_reminders_between, mark_reminder_notified, save_reminder
+from database import (
+    fetch_due_reminders,
+    fetch_pending_reminders,
+    fetch_reminders_between,
+    mark_reminder_notified,
+    reschedule_reminder,
+    save_reminder,
+)
+from text_utils import normalize_text
 from tts import speak
 
 _SEARCH_SETTINGS = {
@@ -26,7 +34,7 @@ _RELATIVE_DURATION_RE = re.compile(
 # recebe a parte da data ("sexta-feira", "amanhã"), que resolve bem
 # sozinho, e a hora extraída manualmente é aplicada depois.
 _TIME_PHRASE_RE = re.compile(
-    r"\b(?:as|às)\s+(\d{1,2})\s*(?:[:h]\s*(\d{2})?|horas?)"
+    r"\b(?:as|às)\s+(\d{1,2})\s*(?:horas?|[:h]\s*(\d{2})?)"  # "horas" antes de "h", senão sobra "oras"
     r"(?:\s*(da manha|de manha|da tarde|de tarde|da noite|de noite))?",
     re.IGNORECASE,
 )
@@ -123,10 +131,61 @@ def _format_local_pt(local_time):
     return f"{weekday}, {local_time.day} de {month}, às {local_time.strftime('%H:%M')}"
 
 
+_WEEKDAY_INDEX = {"segunda": 0, "terca": 1, "quarta": 2, "quinta": 3, "sexta": 4, "sabado": 5, "domingo": 6}
+_DAILY_RE = re.compile(r"\b(todo dia|todos os dias|diariamente)\b")
+_WEEKLY_RE = re.compile(r"\b(?:toda|todo|todas as|todos os)\s+(segunda|terca|quarta|quinta|sexta|sabado|domingo)")
+# "às 8" sem "h": aceito só aqui, onde a frase já tem "todo dia"/"toda segunda".
+_BARE_HOUR_RE = re.compile(r"\bas\s+(\d{1,2})\b")
+
+
+def _detect_repeat(text):
+    normalized = normalize_text(text)
+    if _DAILY_RE.search(normalized):
+        return "daily"
+    match = _WEEKLY_RE.search(normalized)
+    return f"w{_WEEKDAY_INDEX[match.group(1)]}" if match else None
+
+
+def _next_occurrence(repeat, hour, minute, after_local):
+    candidate = after_local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if repeat == "daily":
+        step = 1
+    else:
+        step = 7
+        candidate += datetime.timedelta(days=(int(repeat[1]) - candidate.weekday()) % 7)
+    if candidate <= after_local:
+        candidate += datetime.timedelta(days=step)
+    return candidate
+
+
+def _repeat_label(repeat, due_local):
+    hour = due_local.strftime("%H:%M")
+    if repeat == "daily":
+        return f"todo dia às {hour}"
+    return f"toda {_WEEKDAYS_PT[int(repeat[1])]} às {hour}"
+
+
+def _schedule_repeating(command_text, repeat):
+    _, hour, minute = _extract_explicit_time(command_text)
+    if hour is None:
+        bare = _BARE_HOUR_RE.search(normalize_text(command_text))
+        hour, minute = (int(bare.group(1)), 0) if bare else (REMINDER_DEFAULT_HOUR, 0)
+    if not 0 <= hour <= 23:
+        return None
+    due_local = _next_occurrence(repeat, hour, minute, datetime.datetime.now().astimezone())
+    save_reminder(command_text, due_local.astimezone(datetime.timezone.utc).isoformat(), repeat)
+    return _repeat_label(repeat, due_local)
+
+
 def maybe_schedule_reminder(command_text):
     """Se o texto tiver uma data/hora reconhecível, agenda um lembrete e
     retorna uma descrição amigável do horário; senão retorna None.
+    "todo dia"/"toda segunda" viram lembretes que se repetem.
     """
+    repeat = _detect_repeat(command_text)
+    if repeat:
+        return _schedule_repeating(command_text, repeat)
+
     due_utc = parse_due_date(command_text)
     if due_utc is None:
         return None
@@ -185,10 +244,20 @@ def get_today_agenda():
     return items
 
 
+def list_upcoming_reminders(limit=8):
+    """Lembretes que ainda vão tocar, já formatados em português."""
+    items = []
+    for _reminder_id, text, due_at, repeat in fetch_pending_reminders()[:limit]:
+        local_time = datetime.datetime.fromisoformat(due_at).astimezone()
+        when = _repeat_label(repeat, local_time) if repeat else _format_local_pt(local_time)
+        items.append(f"{when}: {text}")
+    return items
+
+
 def check_due_reminders(set_status):
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
-    for reminder_id, reminder_text in fetch_due_reminders(now_iso):
+    for reminder_id, reminder_text, due_at, repeat in fetch_due_reminders(now_iso):
         message = f"Lembrete: {reminder_text}"
         print("Reminder due:", message)
 
@@ -197,7 +266,16 @@ def check_due_reminders(set_status):
         except Exception as error:
             print("Failed to speak reminder out loud:", error)
 
-        mark_reminder_notified(reminder_id)
+        if repeat:
+            # Próxima vez no mesmo horário, contando a partir de agora (se o PC
+            # ficou desligado, toca uma vez só, não uma por dia perdido).
+            due_local = datetime.datetime.fromisoformat(due_at).astimezone()
+            next_local = _next_occurrence(
+                repeat, due_local.hour, due_local.minute, datetime.datetime.now().astimezone()
+            )
+            reschedule_reminder(reminder_id, next_local.astimezone(datetime.timezone.utc).isoformat())
+        else:
+            mark_reminder_notified(reminder_id)
 
 
 def reminder_loop(set_status, check_interval_seconds):
@@ -207,3 +285,28 @@ def reminder_loop(set_status, check_interval_seconds):
         except Exception as error:
             print("Unexpected error checking reminders:", error)
         time.sleep(check_interval_seconds)
+
+
+_TITLE_EDGE_WORDS = {"na", "no", "em", "de", "do", "da", "para", "pra", "as", "dia", "e"}
+
+
+def parse_title_and_due(text):
+    """"dentista amanhã às 9h" -> ("Dentista", datetime UTC). Tira a hora e
+    a data do texto pra sobrar o título. (None, None) se não achar data."""
+    due_utc = parse_due_date(text)
+    if due_utc is None:
+        return None, None
+    cleaned, _, _ = _extract_explicit_time(text)
+    try:
+        results = search_dates(cleaned, languages=["pt"], settings=_SEARCH_SETTINGS) or []
+    except Exception:
+        results = []
+    for fragment, _ in results:
+        cleaned = cleaned.replace(fragment, " ")
+    words = cleaned.replace(",", " ").split()
+    while words and normalize_text(words[0]) in _TITLE_EDGE_WORDS:
+        words.pop(0)
+    while words and normalize_text(words[-1]) in _TITLE_EDGE_WORDS:
+        words.pop()
+    title = " ".join(words)
+    return (title[:1].upper() + title[1:]) if title else "Compromisso", due_utc

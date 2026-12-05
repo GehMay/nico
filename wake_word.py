@@ -113,9 +113,12 @@ class DoubleClapDetector:
         return False
 
 
-def listen_for_wake_word(set_status):
-    """Espera localmente pela palavra "Nico" ou por duas palmas."""
-    set_status("Ouvindo")
+def listen_for_wake_word(set_status=None, keep_going=state.is_mic_enabled, allow_word=True):
+    """Espera localmente pela palavra "Nico" ou por duas palmas. Também usada
+    pelo tts.py para interromper a fala (keep_going para quando ela acaba;
+    allow_word=False quando a própria resposta fala "Nico")."""
+    if set_status:
+        set_status("Ouvindo")
     recognizer = KaldiRecognizer(
         _load_model(),
         WAKE_SAMPLE_RATE,
@@ -134,13 +137,15 @@ def listen_for_wake_word(set_status):
             input=True,
             frames_per_buffer=WAKE_FRAME_LENGTH,
         )
-        while state.is_mic_enabled():
+        while keep_going():
             pcm = stream.read(WAKE_FRAME_LENGTH, exception_on_overflow=False)
-            if not state.is_mic_enabled():
+            if not keep_going():
                 return False
             if clap_detector.process(pcm):
                 return True
 
+            if not allow_word:
+                continue
             if recognizer.AcceptWaveform(pcm):
                 text = json.loads(recognizer.Result()).get("text", "")
             else:

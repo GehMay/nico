@@ -1,11 +1,20 @@
+import sys
 import threading
+
+# A saída do Windows usa cp1252, que não tem caracteres como o hífen U+2011
+# que a IA às vezes escreve ("AZ‑900"). Um print() desses derrubava o ciclo
+# de voz ("Erro - tentando novamente") antes de a resposta ser falada.
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 import state
 from config import REMINDER_CHECK_INTERVAL_SECONDS, SECURITY_CHECK_INTERVAL_SECONDS
-from database import create_table
-from desktop_app import open_desktop_window, show_desktop_window
+from database import backup_loop, create_table
+from desktop_app import open_desktop_window
 from reminders import reminder_loop
 from security_monitor import security_monitor_loop
+import documents
 import speech_to_text
 from voice import voice_loop
 import wake_word
@@ -43,13 +52,17 @@ def _start_background_services():
     whisper_thread = threading.Thread(target=speech_to_text.preload, daemon=True)
     whisper_thread.start()
 
+    threading.Thread(target=backup_loop, daemon=True).start()
+    # Lê os documentos do Drive uma vez agora, pra primeira pergunta não esperar.
+    threading.Thread(target=documents.search_documents, args=("nico",), daemon=True).start()
+
 
 def _show_security_alert(message):
     if message.startswith("Norton e Firewall voltaram"):
         state.set_status(f"Proteção restaurada: {message}")
     else:
         state.set_status(f"Alerta de segurança: {message}")
-    show_desktop_window()
+    # Sem abrir o HUD: o robozinho fica vermelho (web/pet.js) até clicar nele.
 
 
 def main():
@@ -72,7 +85,7 @@ def main():
 
     open_desktop_window(
         f"http://127.0.0.1:{WEB_PORT}/",
-        hidden=local_wake_ready,
+        hidden=True,  # o HUD só abre clicando no robozinho
         on_ready=_start_background_services,
     )
 

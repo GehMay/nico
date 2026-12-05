@@ -37,7 +37,8 @@ def ask_ollama(prompt):
                 "foco em critérios, exclusões, contexto e restrições do pedido; "
                 "não generalize, não fale de forma ampla demais e não assuma "
                 "o que a pessoa não pediu. Se faltar dado importante, peça o "
-                "mínimo necessário antes de responder.\n\n"
+                "mínimo necessário antes de responder. Responda em no máximo "
+                "4 frases curtas, porque a resposta será falada em voz alta.\n\n"
                 "Se o usuário perguntar a hora atual, responda exatamente [TIME]. "
                 "Se o usuário disser olá ou perguntar como você está, responda "
                 "educadamente e de forma breve. "
@@ -61,7 +62,25 @@ def ask_ollama(prompt):
         timeout=OLLAMA_TIMEOUT,
     )
     response.raise_for_status()
-    return response.json()["response"]
+    data = response.json()
+    return clean_answer(data["response"], cut_off=data.get("done_reason") == "length")
+
+
+def clean_answer(text, cut_off=False):
+    """Tira o rótulo "Nico:" que o modelo às vezes repete e, se a geração
+    bateu no limite de tokens, descarta a frase cortada no meio."""
+    text = text.strip()
+    while text.lower().startswith("nico:"):
+        text = text[5:].strip()
+    if cut_off:
+        end = max(text.rfind(p) for p in ".!?")
+        if end > 0:
+            text = text[: end + 1]
+    return text
+
+
+assert clean_answer("Nico: Oi. Tudo bem? Ambas têm suas próp", cut_off=True) == "Oi. Tudo bem?"
+assert clean_answer("Nico: Nico: Oi") == "Oi"
 
 
 def get_current_time():

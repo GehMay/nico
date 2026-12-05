@@ -17,16 +17,16 @@ Ele:
 - Detecta "Nico" ou duas palmas usando Vosk e processamento local; áudio
   ocioso não é gravado nem enviado. Sem o modelo local, permanece pausado
   (nunca cai de volta pra nuvem pra essa parte).
-- Depois da wake word, transcreve o comando com Whisper local
-  (faster-whisper) quando disponível - entende nomes de empresas/produtos
-  em inglês misturados numa frase em português numa só passada. Sem
-  Whisper instalado, cai no Google Speech Recognition (pt-BR, com uma
-  segunda tentativa em en-US se a primeira não entender nada).
+- Depois da wake word, transcreve o comando com o Whisper do Groq
+  (whisper-large-v3-turbo, ~1,2s; o áudio do comando vai pra nuvem do
+  Groq). Sem chave/internet, usa o Whisper local (faster-whisper, ~2,8s)
+  e, sem ele, o Google Speech Recognition (pt-BR, depois en-US).
 - Pode reconhecer a voz da usuária (reconhecimento de locutor, opcional,
   via "aprenda minha voz") pra ignorar silenciosamente áudio de TV/vídeo
   captado junto com a fala real.
-- Tolera uma pausa de até ~1,6s no meio da fala antes de considerar que a
-  pessoa terminou de falar (ajustável).
+- Considera que a pessoa terminou de falar depois de ~1s de silêncio
+  (ajustável); se a frase parar numa palavra solta ("e", "de", "o"...),
+  continua ouvindo o resto. Em perguntas livres toca um "Hum..." na hora.
 - Classifica comandos fixos (hora, saudação, lembretes, agenda, pesquisa,
   documentação, abrir apps/sites, volume, clima, segurança do PC, criação
   de projetos de código e outros) ou usa conversa livre via LLM.
@@ -241,7 +241,7 @@ usam modelos em %LOCALAPPDATA%\Nico\models.
   ENROLL_VOICE_TRIGGERS.
 - Whisper local: WHISPER_MODEL_SIZE ("base"), WHISPER_LANGUAGE ("pt"),
   WHISPER_DEVICE, WHISPER_COMPUTE_TYPE.
-- Pausa na fala: RECOGNIZER_PAUSE_THRESHOLD_SECONDS (1,6s).
+- Pausa na fala: RECOGNIZER_PAUSE_THRESHOLD_SECONDS (1,0s).
 - Geração de código: PROJECTS_FOLDER, CREATE_PROJECT_TRIGGERS,
   CODE_GEN_TIMEOUT, MAX_PROJECT_FILES, MAX_PROJECT_FILE_BYTES.
 - Segurança: SECURITY_CHECK_INTERVAL_SECONDS, SECURITY_STATUS_TRIGGERS,
@@ -407,8 +407,9 @@ handle_command(command_text, conversation_history) -> CommandResult
 _get_llm_answer(command_text, conversation_history) -> str | None
   Ordem de tentativa: fatos lembrados -> documentos de pesquisa salvos
   localmente -> busca web + nuvem (se a pergunta parecer de tempo real e
-  houver chave do Tavily) -> Ollama local -> Groq/Gemini/Kimi como reforço
-  de confiabilidade -> None se tudo falhar (handle_command() trata isso).
+  houver chave do Tavily) -> nuvem (Groq/Gemini/Kimi) -> Ollama local como
+  reserva se a nuvem falhar -> None se tudo falhar (handle_command() trata
+  isso). Desde a rodada 40 a nuvem vem antes do Ollama na conversa livre.
 
 resolve_clarification(reply_text, candidates, command_text,
 conversation_history) -> str
@@ -539,7 +540,8 @@ speaker_id.py (reconhecimento de locutor, opcional)
   bloqueia por falta de certeza). Não separa duas vozes falando ao mesmo
   tempo - ajuda quando a TV fala perto da sua fala, não sobreposta a ela.
 
-speech_to_text.py (transcrição local via Whisper)
+speech_to_text.py (transcrição via Whisper)
+  transcribe_groq(): Whisper large-v3-turbo no Groq, usado primeiro.
   Usa faster-whisper (sem PyTorch) para transcrever o comando depois da
   wake word, em vez de mandar pro Google - entende nomes/palavras em
   inglês dentro de uma frase em português numa só passada. O modelo
@@ -549,7 +551,7 @@ speech_to_text.py (transcrição local via Whisper)
   primeira falhar).
 
 Depois da ativação (wake word ou palmas), o reconhecimento dos comandos
-tenta Whisper local primeiro; sem ele, usa Google Speech Recognition.
+tenta o Whisper do Groq, depois o Whisper local, depois o Google.
 
 ------------------------------------------------------------------
 13. tts.py - VOZ (TEXTO EM FALA)
@@ -636,6 +638,11 @@ desktop_app.py
   open_memory(), que abre a galáxia de memória (seção 14) no navegador
   padrão do Windows - não dentro da própria janela do HUD (ver seção 20,
   rodada 35).
+  Robozinho (rodada 36): segunda janela pywebview (/pet, web/pet.html),
+  recortada no formato do robô com SetWindowRgn (a transparência do
+  pywebview não funciona com o WebView2 aqui); _pet_loop() move a janela
+  e sorteia poses (andar, sentar, dormir, brincar). Clique -> abre o HUD.
+  As duas janelas são "janelas de ferramenta" (fora da barra de tarefas).
 
 voice.py
   voice_cycle(conversation_history, set_status):
@@ -661,8 +668,8 @@ voice.py
 Liga tudo: garante que as tabelas do banco existem, serve Flask na porta
 5000 somente em 127.0.0.1, inicia as threads de voz, lembretes, monitor de
 segurança e pré-carregamento do Whisper, e abre o mini-HUD. O HUD começa
-oculto quando o Vosk está disponível e aparece após "Nico" ou duas palmas;
-sem o modelo, o microfone fica pausado e o HUD mostra um aviso. O início
+sempre oculto e só abre clicando no robozinho (rodada 36); sem o modelo
+Vosk, o microfone fica pausado e o robozinho fica vermelho. O início
 automático do Windows usa pythonw.exe e a pasta Inicializar da conta atual.
 
 ------------------------------------------------------------------
@@ -674,10 +681,10 @@ automático do Windows usa pythonw.exe e a pasta Inicializar da conta atual.
   (requirements.txt lista as dependências - ver seção 3; instale com
   "py -3.11 -m pip install -r requirements.txt")
 
-O Ollama precisa estar rodando em http://localhost:11434 para a conversa
-livre local funcionar (sem ele, o Nico tenta Groq/Gemini/Kimi como reforço,
-se configurados, ou devolve uma frase de desculpa, sem salvar isso no
-cache). O painel web escuta SÓ em http://127.0.0.1:5000 - não precisa
+A conversa livre usa primeiro a nuvem (Groq/Gemini/Kimi). O Ollama em
+http://localhost:11434 é a reserva se a nuvem falhar, e também responde
+sobre os fatos lembrados e os documentos locais; se tudo falhar, o Nico
+devolve uma frase de desculpa, sem salvar isso no cache. O painel web escuta SÓ em http://127.0.0.1:5000 - não precisa
 liberar nada no Firewall pro celular, porque o celular não consegue
 acessar de propósito (ver seção 14).
 
@@ -736,7 +743,7 @@ só como contexto histórico. A arquitetura ATUAL está descrita nas seções
 1 a 17 acima.
 
 ------------------------------------------------------------------
-20. HISTÓRICO RESUMIDO DAS RODADAS 4 a 35
+20. HISTÓRICO RESUMIDO DAS RODADAS 4 a 39
 ------------------------------------------------------------------
 A partir da rodada 4, cada rodada corresponde a uma seção "Follow-up
 round N" no arquivo AGENTS.md (que tem o relato completo, módulo por
@@ -840,6 +847,34 @@ não duplicar tudo:
        nenhum jeito de chegar na galáxia de memória de dentro do app -
        o HUD (janela pequena de propósito) nunca teve um link pra ela;
        agora tem um botão 🧠 que abre a galáxia no navegador.
+  36 - Primeira "atualização de sistema": robozinho andando acima da
+       barra de tarefas (anda, senta, dorme, brinca de bola, escuta após
+       a wake word, fica vermelho em erro/alerta); o HUD só abre
+       clicando nele; nada do Nico aparece na barra de tarefas. "Modo
+       réplica": pesquisa um app, gera um mapa de telas/fluxos e um app
+       ORIGINAL inspirado nele na pasta isolada. A conta do Kimi está sem
+       saldo; a geração de código agora cai pro Groq (com limite de
+       tokens) e depois pro Gemini.
+  37 - As sugestões da rodada 36: Gemini trocado para gemini-3.5-flash
+       (o 3.8 levava 60-90s e nunca respondia a tempo); robozinho sobe e
+       anda em cima da janela aberta, pode ser carregado com o mouse,
+       pula com clique duplo e mostra as respostas num balãozinho;
+       controle de música pelas teclas de mídia; resumo/tradução do
+       texto copiado; "o que tem na minha tela?" (print em memória
+       enviado ao Gemini).
+  38 - Voz robótica de novo: o edge-tts antigo levava erro 403 da
+       Microsoft e o Nico caía na voz do Windows; atualizado. Robozinho
+       ganhou a pose de pesquisa (lupa) durante o Modo Pesquisa/réplica.
+  39 - Doze atualizações, cada uma testada: apagar lembretes/fatos e
+       listar lembretes por voz (sempre com confirmação); "anota isso";
+       previsão de amanhã e da semana; resumo das notícias do dia;
+       mostrar a área de trabalho / trocar de janela; poses do notebook
+       e do livro e sono à noite; modo foco (Pomodoro); interromper a
+       fala com duas palmas ou "Nico"; fala começando já na primeira
+       frase; lembretes que se repetem ("todo dia", "toda segunda");
+       backup semanal criptografado; Gmail (só leitura) e criar eventos
+       na Agenda pelo login do Google. As pastas do Drive tinham mudado
+       de lugar e o .env foi corrigido.
 
 Para o relato completo de qualquer rodada (o que foi testado, que arquivo
 mudou exatamente, bugs encontrados durante o teste, etc.), consulte

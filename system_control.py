@@ -1,3 +1,4 @@
+import io
 import ctypes
 import datetime
 import difflib
@@ -50,12 +51,31 @@ def _resolve_known_name(name):
 _VK_VOLUME_MUTE = 0xAD
 _VK_VOLUME_DOWN = 0xAE
 _VK_VOLUME_UP = 0xAF
+_VK_MEDIA_NEXT = 0xB0
+_VK_MEDIA_PREV = 0xB1
+_VK_MEDIA_PLAY_PAUSE = 0xB3
 _KEYEVENTF_KEYUP = 0x0002
 
 
 def _press_media_key(vk_code):
     ctypes.windll.user32.keybd_event(vk_code, 0, 0, 0)
     ctypes.windll.user32.keybd_event(vk_code, 0, _KEYEVENTF_KEYUP, 0)
+
+
+def _press_combo(*vk_codes):
+    """Aperta as teclas em ordem e solta na ordem inversa (ex.: Win+D)."""
+    for vk_code in vk_codes:
+        ctypes.windll.user32.keybd_event(vk_code, 0, 0, 0)
+    for vk_code in reversed(vk_codes):
+        ctypes.windll.user32.keybd_event(vk_code, 0, _KEYEVENTF_KEYUP, 0)
+
+
+def show_desktop():
+    _press_combo(0x5B, 0x44)  # Win+D (de novo traz as janelas de volta)
+
+
+def switch_window():
+    _press_combo(0x12, 0x09)  # Alt+Tab: volta pra janela anterior
 
 
 def volume_up():
@@ -68,6 +88,41 @@ def volume_down():
 
 def volume_mute():
     _press_media_key(_VK_VOLUME_MUTE)
+
+
+def media_next():
+    _press_media_key(_VK_MEDIA_NEXT)
+
+
+def media_previous():
+    _press_media_key(_VK_MEDIA_PREV)
+
+
+def media_play_pause():
+    _press_media_key(_VK_MEDIA_PLAY_PAUSE)
+
+
+def get_clipboard_text():
+    """Texto atual da área de transferência ("" se não houver texto)."""
+    import win32clipboard
+
+    win32clipboard.OpenClipboard()
+    try:
+        if not win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_UNICODETEXT):
+            return ""
+        return win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT) or ""
+    finally:
+        win32clipboard.CloseClipboard()
+
+
+def grab_screen_jpeg(max_width=1600):
+    """Print da tela inteira em JPEG, só em memória (não salva em disco)."""
+    image = ImageGrab.grab()
+    if image.width > max_width:
+        image = image.resize((max_width, round(image.height * max_width / image.width)))
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, format="JPEG", quality=80)
+    return buffer.getvalue()
 
 
 def open_target(spoken_name):
